@@ -29,7 +29,9 @@ jobs:
           node-version: "20"
 
       - name: JS syntax check
-        run: node --check static/app.js
+        run: |
+          node --check static/app.js
+          for f in static/flight/*.js; do node --input-type=module --check < "$f"; done
 
       - name: Smoke-test the app boots
         run: |

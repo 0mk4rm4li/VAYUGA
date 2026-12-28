@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Rogue Rotor :: Offensive Security Training</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<script type="importmap">
+{ "imports": { "three": "{{ url_for('static', filename='vendor/three/three.module.js') }}" } }
+</script>
 </head>
 <body>
 
@@ -61,6 +64,7 @@
 
     <section class="panel flight-panel">
       <div class="flight-wrap">
+        <canvas id="flight-gl" class="hidden"></canvas>
         <canvas id="flight-canvas"></canvas>
 
         <div class="hud-overlay">
@@ -72,7 +76,7 @@
           <div class="hud-corner hud-top-right">
             <div class="hud-row"><span class="hud-label">BATT</span><span id="hud-batt" class="hud-val">100%</span></div>
             <div class="hud-row"><span class="hud-label">SPD</span><span id="hud-speed" class="hud-val">0.0 m/s</span></div>
-            <div class="hud-row"><span class="hud-label">HDG</span><span id="hud-heading" class="hud-val">000\u00b0</span></div>
+            <div class="hud-row"><span class="hud-label">HDG</span><span id="hud-heading" class="hud-val">000&deg;</span></div>
           </div>
           <div class="hud-corner hud-bottom-left">
             <div class="hud-row"><span class="hud-label">ALT</span><span id="hud-alt" class="hud-val">0.0m</span></div>
@@ -86,6 +90,26 @@
         <div id="fx-static" class="fx-layer fx-static hidden"></div>
         <div id="fx-alarm" class="fx-layer fx-alarm hidden"></div>
         <div id="fx-freeze" class="fx-layer fx-freeze hidden"></div>
+      </div>
+      <div class="view-controls">
+        <label class="view-control">SUN
+          <input id="sun-range" type="range" min="-10" max="60" step="0.5" aria-label="Sun elevation">
+          <output id="sun-out"></output>
+        </label>
+        <label class="view-control">SOUND
+          <input id="vol-range" type="range" min="0" max="100" step="1" aria-label="Sound volume">
+          <output id="vol-out"></output>
+        </label>
+        <label class="view-control">VIEW
+          <select id="quality-select">
+            <option value="auto">auto</option>
+            <option value="high">high</option>
+            <option value="medium">medium</option>
+            <option value="low">low</option>
+            <option value="classic">classic 2D</option>
+          </select>
+        </label>
+        <span id="view-note" class="view-note">drag to orbit</span>
       </div>
     </section>
 

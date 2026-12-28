@@ -65,9 +65,12 @@ attack console side by side:
 - **A real-time flight simulation, not a static diagram.** The aircraft
   flies continuously — heading, speed, altitude, and battery all evolve
   live — independent of whether you're actively typing a command.
-- **An FPV-style chase-camera flight view** with a scrolling pseudo-3D
-  ground plane, spinning rotors, banking turns, and a live geofence
-  boundary line you can watch yourself cross.
+- **A real-time 3D flight view** (WebGL2, runs fully offline): a
+  procedurally built aircraft and training range with PBR materials,
+  physically based sky, volumetric clouds, particle effects, spatial
+  audio, and a holographic geofence you can watch yourself cross. Drag to
+  orbit; sun height, volume and render quality sit under the view.
+  Machines without WebGL2, or too slow for it, get the 2D view instead.
 - **Attacks land visually, in real time**: arming spins up the rotors, a
   hijacked command banks the aircraft onto a new heading, GPS spoofing
   peels a translucent "ghost" aircraft away from the real one, a cracked
@@ -127,6 +130,11 @@ process:
   tick, and the command-handling/win-condition logic for each scenario.
 - `app.py` — a small Flask app: serves the dashboard, tracks per-browser-
   session state, and exposes the scenario API the frontend polls.
+- `static/flight/` — the 3D flight view: `index.js` (render pipeline,
+  camera), `atmosphere.js` (sky + clouds), `textures.js` (PBR texture
+  synthesis), `drone.js`, `world.js`, `particles.js`, `audio.js`. Every
+  mesh, texture and sound is generated in code; the only dependency is
+  three.js, vendored in `static/vendor/three/`.
 - `static/app.js` + `static/style.css` + `templates/index.html` — the
   dashboard: scenario menu, FPV flight canvas, tactical radar, attack
   console.

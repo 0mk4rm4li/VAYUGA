@@ -3,6 +3,22 @@
 All notable changes to this project are documented here.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Added
+- 3D flight view (WebGL2, three.js r188 vendored for offline use):
+  - Procedural geometry — aircraft, streamed terrain, forest, launch site.
+  - PBR materials with textures synthesised at load time.
+  - Physically based sky (Rayleigh, Mie, ozone) with aerial perspective.
+  - Ray-marched volumetric clouds that cast shadows on the terrain.
+  - Particle effects for rotor wash, radio attacks, sparks, fire and smoke.
+  - Spatial (HRTF) audio with Doppler, synthesised in the browser.
+- Sun height, volume and render-quality controls under the flight view.
+- Automatic fallback to the 2D view without WebGL2 or on slow machines.
+
+### Fixed
+- Heading readout showed a literal `\u00b0` before the first state update.
+
 ## [1.0.0] — 2026-07-23
 
 Initial public release.

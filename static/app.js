@@ -9,6 +9,7 @@ let currentState = null;
 let pollTimer = null;
 let rafHandle = null;
 let lastEffectId = null;
+let stateEpoch = 0;   // bumped on open/reset so late poll replies are dropped
 
 // continuous local animation values (advance every frame regardless of poll cadence)
 const anim = {
@@ -18,6 +19,99 @@ const anim = {
   lastHeading: 0,
   lastFrameTime: null,
 };
+
+// ---------------- 3D flight view (static/flight) ----------------
+// Loaded on demand. If WebGL2 is missing, setup fails, or the machine cannot
+// keep up, `view3d` stays/goes null and the 2D canvas renderer takes over.
+
+const flightWrap = document.querySelector(".flight-wrap");
+const glCanvas = document.getElementById("flight-gl");
+const sunRange = document.getElementById("sun-range");
+const volRange = document.getElementById("vol-range");
+const qualitySelect = document.getElementById("quality-select");
+let view3d = null;
+let tooSlow3d = false;   // "auto" gave up on 3D; don't retry on every scenario
+let view3dInit = null;   // promise, so the engine is only ever built once
+
+const prefs = Object.assign({ sun: 11, volume: 45, quality: "auto" }, loadPrefs());
+function loadPrefs() {
+  try { return JSON.parse(localStorage.getItem("rr-view")) || {}; } catch (e) { return {}; }
+}
+function savePrefs() {
+  try { localStorage.setItem("rr-view", JSON.stringify(prefs)); } catch (e) { /* storage blocked */ }
+}
+
+const TOO_SLOW_NOTE = "3D too slow here \u2014 using 2D";
+
+async function buildView3d() {
+  const { FlightView } = await import("./flight/index.js");
+  const view = new FlightView(glCanvas);
+  glCanvas.addEventListener("webglcontextlost", (e) => {
+    e.preventDefault();
+    view3dInit = Promise.resolve(null);
+    disableView3d("graphics context lost \u2014 reload for 3D");
+  });
+  return view;
+}
+
+async function enableView3d() {
+  if (prefs.quality === "classic") return disableView3d("");
+  if (tooSlow3d && prefs.quality === "auto") return disableView3d(TOO_SLOW_NOTE);
+  setViewNote("building 3D scene\u2026");
+  if (!view3dInit) {
+    // let the note paint before the main thread is busy generating textures
+    await new Promise((r) => setTimeout(r, 30));
+    view3dInit = view3dInit || buildView3d().catch((e) => { console.warn("3D view unavailable:", e); return null; });
+  }
+  const view = await view3dInit;
+  if (!view) return disableView3d("3D unavailable \u2014 using 2D");
+  if (prefs.quality === "classic") return disableView3d("");
+  if (view3d !== view) view.reset();
+  view3d = view;
+  view.setQuality(prefs.quality);
+  if (view.elevation !== prefs.sun) view.setSun(prefs.sun);
+  if (current) view.setVolume(prefs.volume / 100);
+  glCanvas.classList.remove("hidden");
+  flightWrap.classList.add("is-3d");
+  setViewNote("drag to orbit");
+}
+
+function disableView3d(note) {
+  if (view3d) view3d.pause();
+  view3d = null;
+  glCanvas.classList.add("hidden");
+  flightWrap.classList.remove("is-3d");
+  setViewNote(note);
+}
+
+function setViewNote(text) { document.getElementById("view-note").textContent = text; }
+function renderViewControls() {
+  sunRange.value = prefs.sun;
+  volRange.value = prefs.volume;
+  qualitySelect.value = prefs.quality;
+  document.getElementById("sun-out").textContent = prefs.sun + "\u00b0";
+  document.getElementById("vol-out").textContent = prefs.volume > 0 ? prefs.volume + "%" : "off";
+}
+sunRange.addEventListener("input", () => {
+  prefs.sun = Number(sunRange.value);
+  if (view3d) view3d.setSun(prefs.sun);
+  renderViewControls(); savePrefs();
+});
+volRange.addEventListener("input", () => {
+  prefs.volume = Number(volRange.value);
+  if (view3d) view3d.setVolume(prefs.volume / 100);
+  renderViewControls(); savePrefs();
+});
+qualitySelect.addEventListener("change", () => {
+  prefs.quality = qualitySelect.value;
+  savePrefs();
+  enableView3d();
+});
+document.addEventListener("visibilitychange", () => {
+  if (!view3d || !current) return;
+  if (document.hidden) view3d.pause(); else view3d.resume();
+});
+renderViewControls();
 
 async function loadScenarios() {
   const res = await fetch("/api/scenarios");
@@ -53,6 +147,7 @@ function renderGrid() {
 }
 
 async function openScenario(id) {
+  stateEpoch++;
   current = scenarios.find((s) => s.id === id);
   const res = await fetch(`/api/state/${id}`);
   currentState = await res.json();
@@ -78,6 +173,12 @@ async function openScenario(id) {
 
   renderState();
   startPolling();
+  if (view3d) {
+    view3d.reset();
+    view3d.setVolume(prefs.volume / 100);   // inside the click, so audio may start
+  } else {
+    enableView3d();
+  }
   startAnimationLoop();
   document.getElementById("term-input").focus();
 }
@@ -85,6 +186,7 @@ async function openScenario(id) {
 function backToMenu() {
   stopPolling();
   stopAnimationLoop();
+  if (view3d) view3d.pause();
   consoleView.classList.add("hidden");
   menuView.classList.remove("hidden");
   current = null;
@@ -105,10 +207,13 @@ document.getElementById("reset-btn").addEventListener("click", resetScenario);
 
 async function resetScenario() {
   const res = await fetch(`/api/reset/${current.id}`, { method: "POST" });
-  currentState = await res.json();
+  const fresh = await res.json();
+  stateEpoch++;
+  currentState = fresh;
   lastEffectId = currentState.last_effect ? currentState.last_effect.id : null;
   document.getElementById("term-output").innerHTML = "";
   appendTerm("Scenario reset.", "info");
+  if (view3d) view3d.reset();
   hideAllFx();
   renderState();
 }
@@ -127,9 +232,11 @@ function startPolling() {
   stopPolling();
   pollTimer = setInterval(async () => {
     if (!current) return;
+    const epoch = stateEpoch;
     try {
       const res = await fetch(`/api/tick/${current.id}`, { method: "POST" });
       const data = await res.json();
+      if (epoch !== stateEpoch) return;
       currentState = data;
       renderState();
       maybeTriggerFx();
@@ -292,6 +399,7 @@ function maybeTriggerFx() {
   const eff = currentState.last_effect;
   if (!eff || eff.id === lastEffectId) return;
   lastEffectId = eff.id;
+  if (view3d) view3d.event(eff.type);
 
   const banner = document.getElementById("hud-banner");
   const info = FX_BANNER[eff.type];
@@ -337,9 +445,16 @@ function startAnimationLoop() {
     if (anim.lastFrameTime == null) anim.lastFrameTime = t;
     const dt = Math.min(0.05, (t - anim.lastFrameTime) / 1000);
     anim.lastFrameTime = t;
-    advanceLocalAnimation(dt);
-    drawFlightCanvas();
     rafHandle = requestAnimationFrame(step);
+    advanceLocalAnimation(dt);
+    if (!currentState) return;
+    if (view3d) {
+      view3d.frame(dt, currentState);
+      drawFlightLabels(view3d);
+      if (view3d.tooSlow) { tooSlow3d = true; disableView3d(TOO_SLOW_NOTE); }
+    } else {
+      drawFlightCanvas();
+    }
   };
   rafHandle = requestAnimationFrame(step);
 }
@@ -492,6 +607,42 @@ function drawFlightCanvas() {
     ctx.fillText("AIRCRAFT DOWN", cx, h - 16);
     ctx.textAlign = "left";
   }
+}
+
+// HUD labels drawn over the 3D view
+function drawFlightLabels(view) {
+  const canvas = document.getElementById("flight-canvas");
+  const s = currentState, w = flightWrap.clientWidth, h = flightWrap.clientHeight;
+  const dpr = window.devicePixelRatio || 1;
+  const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+  if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const label = (text, x, y, color, align = "left", font = "11px ") => {
+    ctx.font = font + monoFont();
+    ctx.textAlign = align;
+    const tw = ctx.measureText(text).width + 12;
+    const left = align === "center" ? x - tw / 2 : x;
+    ctx.fillStyle = "rgba(6,10,18,0.72)";
+    ctx.fillRect(left, y - 12, tw, 18);
+    ctx.fillStyle = color;
+    ctx.fillText(text, align === "center" ? x : x + 6, y + 1);
+  };
+
+  const g = view.ghostLabel();
+  if (g) {
+    const gap = haversineLocal([s.lat, s.lon], [s.believed_lat, s.believed_lon]);
+    const x = Math.max(8, Math.min(w - 190, g.x + 34)), y = Math.max(80, Math.min(h - 50, g.y));
+    label("GCS believes: " + Math.round(gap) + "m away", x, y, "#ff8c8c");
+  }
+  if (s.geofence_radius_m < 100000) {
+    const left = s.geofence_radius_m - haversineLocal([s.lat, s.lon], s.home);
+    if (left < 0) label("GEOFENCE BREACHED", w / 2, h - 44, "#ff5c5c", "center");
+    else if (left < 45) label("GEOFENCE " + Math.round(left) + "m", w / 2, h - 44, "#ffb454", "center");
+  }
+  if (s.crashed) label("AIRCRAFT DOWN", w / 2, h - 18, "#ff5c5c", "center", "bold 13px ");
 }
 
 function monoFont() {

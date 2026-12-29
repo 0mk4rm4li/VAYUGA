@@ -20,8 +20,11 @@ MAX_CMD = 300
 
 
 class Room:
-    def __init__(self):
-        self.lock = threading.RLock()
+    def __init__(self, live=None):
+        # `live` is a shared mavbridge.LiveDrone: when present, the free world
+        # is the same aircraft that real MAVLink tools attack, under one lock.
+        self.live = live
+        self.lock = live.lock if live else threading.RLock()
         self.feed = []
         self.load(WORLD)
 
@@ -29,7 +32,11 @@ class Room:
         self.target = target
         self.epoch = uuid.uuid4().hex[:8]      # tells screens to cut, not glide
         self.events = []
-        self.state = freeworld.new_state() if target == WORLD else scenarios.new_state(target)
+        if target == WORLD and self.live:
+            self.live.reset()
+            self.state = self.live.state       # same object the MAVLink server drives
+        else:
+            self.state = freeworld.new_state() if target == WORLD else scenarios.new_state(target)
 
     def _tick(self):
         if self.target == WORLD:

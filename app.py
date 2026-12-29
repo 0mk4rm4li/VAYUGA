@@ -5,6 +5,7 @@ import threading
 
 from flask import Flask, Response, jsonify, request, render_template, session
 
+import mavbridge
 import scenarios
 from room import Room
 
@@ -15,8 +16,24 @@ app.secret_key = os.environ.get("SECRET_KEY", "drone-range-training-secret")
 STORE = {}
 LOCK = threading.Lock()
 
-# one shared target for the big screen and every attack terminal
-ROOM = Room()
+# The free world is a single live aircraft. HTTP terminals and real MAVLink
+# tools (mavproxy, pymavlink, QGroundControl) attack the very same drone.
+LIVE = mavbridge.LiveDrone()
+ROOM = Room(live=LIVE)
+MAV = None
+
+
+def start_live():
+    """Open the real MAVLink endpoint unless ROTOR_LIVE=0 or pymavlink is absent."""
+    global MAV
+    if os.environ.get("ROTOR_LIVE", "1") == "0":
+        print("[live] MAVLink bridge disabled by ROTOR_LIVE=0")
+        return
+    try:
+        MAV = mavbridge.MavServer(LIVE).start()
+        print("[live] real MAVLink endpoint on", ", ".join(MAV.endpoints_opened()))
+    except Exception as exc:
+        print("[live] MAVLink bridge unavailable:", exc)
 
 
 def get_session_id():
@@ -147,6 +164,18 @@ def api_room_command():
     return jsonify({"output": ROOM.command(str(body.get("cmd", "")), str(body.get("user", "")))})
 
 
+@app.route("/api/live")
+def api_live():
+    # Lets the big screen show the real MAVLink endpoint and whether a GCS is on it.
+    with LIVE.lock:
+        connected = bool(LIVE.state.get("connected"))
+    return jsonify({
+        "enabled": MAV is not None,
+        "endpoints": MAV.endpoints_opened() if MAV else [],
+        "gcs_connected": connected,
+    })
+
+
 @app.route("/rotor")
 def rotor_client():
     # The terminal client, preset to talk back to the address it came from.
@@ -165,4 +194,5 @@ def _public_state(state):
 
 
 if __name__ == "__main__":
+    start_live()
     app.run(host="0.0.0.0", port=5000, debug=False, threaded=True)

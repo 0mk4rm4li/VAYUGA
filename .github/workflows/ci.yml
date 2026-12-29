@@ -21,7 +21,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Python syntax check
-        run: python -m py_compile vocabulary.py app.py scenarios.py freeworld.py room.py rotor.py
+        run: python -m py_compile vocabulary.py mavbridge.py app.py scenarios.py freeworld.py room.py rotor.py
 
       - name: Simulation tests
         run: python -m unittest discover tests

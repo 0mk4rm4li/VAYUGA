@@ -3,7 +3,10 @@ services:
     build: .
     container_name: drone-hack-range
     ports:
-      - "5000:5000"
+      - "5000:5000"      # web dashboard + big screen
+      - "5760:5760"      # real MAVLink over TCP (mavproxy --master=tcp:HOST:5760)
+      - "14550:14550/udp"  # real MAVLink over UDP (QGroundControl, mavproxy udpout)
     environment:
       - SECRET_KEY=change-this-for-multi-user-classrooms
+      - ROTOR_LIVE=1     # set to 0 to turn the real MAVLink endpoint off
     restart: unless-stopped

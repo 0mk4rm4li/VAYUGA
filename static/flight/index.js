@@ -449,7 +449,8 @@ export class FlightView {
     if (this.cameraMode !== "chase") return this.updateFixedCamera(dt);
     const p = this.pos3, o = this.orbit, idle = this.vel.length() < 0.6;
     if (!o.hold) { o.yaw = damp(o.yaw, 0, 2.5, dt); o.pitch = damp(o.pitch, 0, 2.5, dt); }
-    let target = this.yaw + (idle ? 0.42 + Math.sin(this.time * 0.13) * 0.3 : 0.2);
+    // hold a fixed offset when idle (no slow orbit); only lead the turn when moving
+    let target = this.yaw + (idle ? 0.42 : 0.2);
     let dist = 2.5, height = 0.75;
     if (this.ghost.group.visible) {
       const d = this.ghostPos.clone().sub(p);

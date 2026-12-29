@@ -46,6 +46,28 @@
   </div>
 
   <div id="scenario-grid" class="grid"></div>
+
+  <section id="ctf-panel" class="panel ctf-panel">
+    <div class="ctf-head">
+      <h2>Capture the Flag</h2>
+      <span class="ctf-progress"><strong id="ctf-count">0</strong>/8 fragments</span>
+    </div>
+    <p class="ctf-note">Every challenge you breach reveals one flag fragment. Collect all eight,
+       assemble the full flag, and submit it to unlock the lab walkthrough. The flag is new on
+       every spin of the range.</p>
+    <div id="ctf-fragments" class="ctf-fragments"></div>
+    <div id="ctf-assembled" class="ctf-assembled hidden">
+      <span class="ctf-label">Assembled flag</span>
+      <code id="ctf-flag"></code>
+    </div>
+    <form id="flag-form" class="flag-form">
+      <input id="flag-input" type="text" autocomplete="off" spellcheck="false"
+             placeholder="paste your assembled flag or your master key">
+      <button class="btn primary" type="submit">submit flag</button>
+    </form>
+    <div id="flag-msg" class="flag-msg" role="status"></div>
+    <div id="walkthrough" class="walkthrough hidden"></div>
+  </section>
 </main>
 
 <main id="console-view" class="hidden">

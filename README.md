@@ -190,6 +190,22 @@ tools are real; the target is a simulation. See the
 Each scenario ships with a briefing, an explicit objective, progressive
 hints, and its own win condition — no guessing what "success" means.
 
+## Capture the flag & walkthrough
+
+Solving a challenge — from the dashboard console **or** from a terminal against
+the big screen — reveals one **flag fragment**, and both screens feed a single
+`0/8` tally. Collect all eight, assemble the full flag (shown on the dashboard
+once every fragment is in hand), and submit it in the **flag portal** under the
+range to unlock the per-challenge **lab walkthrough** with the solutions.
+
+- **New flag every spin.** Fragments and the combined flag are randomised each
+  time the app (or the Docker container) starts, so they can't be memorised or
+  shared between runs.
+- **Private master key.** Set `ROTOR_MASTER_KEY` in a local, git-ignored `.env`
+  (copy `.env.example`) to keep a permanent way into the walkthrough without
+  finishing all eight. It is read from the environment and never committed — if
+  it is unset, only the earned flag unlocks the solutions.
+
 ## How it works
 
 Everything is a self-contained simulation running in a single Python

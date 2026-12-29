@@ -35,7 +35,7 @@ async function poll() {
   setTimeout(poll, POLL_MS);
 }
 
-function apply({ state: s, title, events, feed }) {
+function apply({ state: s, title, events, feed, flag_part }) {
   for (const e of events) {
     if (seenEvents.has(e.id)) continue;
     seenEvents.add(e.id);
@@ -48,7 +48,7 @@ function apply({ state: s, title, events, feed }) {
   const solved = !!s.complete;
   if (solved && !lastComplete && !winShown) {
     winShown = true;
-    setTimeout(() => { if (winShown) showWin(title); }, 1300);   // let the hijack play out
+    setTimeout(() => { if (winShown) showWin(title, flag_part); }, 1300);   // let the hijack play out
   }
   lastComplete = solved;
 
@@ -186,9 +186,20 @@ $("reset-btn").addEventListener("click", resetTarget);
 
 // ---------------- objective-complete popup ----------------
 
-function showWin(title) {
+function showWin(title, frag) {
   $("win-detail").textContent =
     `\u201c${title}\u201d \u2014 objective complete. Reset to run it again, or continue and load another target from a terminal.`;
+  const fe = $("win-frag");
+  if (frag) {
+    fe.textContent = "";
+    fe.append("Flag fragment captured \u2014 ");
+    const code = document.createElement("code");
+    code.textContent = frag;
+    fe.append(code);
+    fe.classList.remove("hidden");
+  } else {
+    fe.classList.add("hidden");
+  }
   $("win-overlay").classList.remove("hidden");
 }
 function hideWin() { $("win-overlay").classList.add("hidden"); }

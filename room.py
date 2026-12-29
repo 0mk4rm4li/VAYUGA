@@ -13,6 +13,7 @@ import time
 import uuid
 
 import freeworld
+import progress
 import scenarios
 
 WORLD = "world"
@@ -60,11 +61,14 @@ class Room:
             self._tick()
             title = "Free World" if self.target == WORLD else scenarios.SCENARIOS[self.target]["title"]
             hidden = {"log", "events", "real_password", "valid_token", "packets"}
-            return {
+            snap = {
                 "target": self.target, "title": title, "epoch": self.epoch,
                 "state": {k: v for k, v in self.state.items() if k not in hidden},
                 "events": list(self.events), "feed": list(self.feed),
             }
+            if self.target != WORLD and self.state.get("complete"):
+                snap["flag_part"] = progress.part(self.target)
+            return snap
 
     def command(self, raw, user):
         raw = " ".join(raw.split())[:MAX_CMD]
@@ -112,6 +116,8 @@ class Room:
         except ValueError:
             return ["Coordinates must be numbers."]
         self._collect()
+        if done:
+            progress.record(self.target)      # a terminal solve counts toward the 8
         return out + (["*** OBJECTIVE COMPLETE ***"] if done else [])
 
     def words(self):

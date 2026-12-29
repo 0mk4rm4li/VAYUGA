@@ -6,7 +6,9 @@ import threading
 from flask import Flask, Response, jsonify, request, render_template, session
 
 import mavbridge
+import progress
 import scenarios
+import solutions
 from room import Room
 
 app = Flask(__name__)
@@ -22,6 +24,11 @@ LIVE = mavbridge.LiveDrone()
 ROOM = Room(live=LIVE)
 MAV = None
 BACKEND = "sim"      # "sim" (lite MAVLink over our physics) or "sitl" (real ArduPilot)
+
+# One shared progress tally + fresh random flag fragments for this run. Both the
+# dashboard and the big screen record into it, so a challenge solved from either
+# counts toward the 8, and the flags change on every container spin.
+progress.init(list(scenarios.SCENARIOS))
 
 
 def _start_sitl():
@@ -99,11 +106,35 @@ def api_scenarios():
 
 @app.route("/api/vulnerabilities")
 def api_vulnerabilities():
-    sid = get_session_id()
-    with LOCK:
-        bucket = STORE.get(sid, {})
-        found = sorted(k for k, v in bucket.items() if v.get("complete"))
-    return jsonify({"found": found, "count": len(found), "total": len(scenarios.SCENARIOS)})
+    found = progress.solved_ids()
+    resp = {
+        "found": found,
+        "count": len(found),
+        "total": len(scenarios.SCENARIOS),
+        "parts": {sid: progress.part(sid) for sid in found},   # flag fragment per solved challenge
+        "all_solved": progress.all_solved(),
+        "unlocked": progress.unlocked(),
+        "has_master": progress.master_key() is not None,
+    }
+    if progress.all_solved():
+        resp["combined_flag"] = progress.combined_flag()       # assembled once every challenge is done
+    return jsonify(resp)
+
+
+@app.route("/api/submit-flag", methods=["POST"])
+def api_submit_flag():
+    flag = (request.json or {}).get("flag", "")
+    ok, via = progress.try_unlock(str(flag)[:200])
+    return jsonify({"ok": ok, "via": via, "unlocked": progress.unlocked()})
+
+
+@app.route("/api/walkthrough")
+def api_walkthrough():
+    # Solutions are revealed only after the walkthrough is unlocked, so the
+    # running range never hands out answers on its own.
+    if not progress.unlocked():
+        return jsonify({"unlocked": False, "solutions": []})
+    return jsonify({"unlocked": True, "solutions": solutions.for_display(list(scenarios.SCENARIOS))})
 
 
 @app.route("/api/state/<scenario_id>")
@@ -154,9 +185,12 @@ def api_command(scenario_id):
         out_lines, newly_complete = scenarios.handle_command(state, str(cmd)[:200])
     except (ValueError, OverflowError):
         out_lines, newly_complete = ["Rejected: that needs plain numbers."], False
+    if newly_complete:
+        progress.record(scenario_id)
     return jsonify({
         "output": out_lines,
         "newly_complete": newly_complete,
+        "flag_part": progress.part(scenario_id),
         "state": _public_state(state),
     })
 

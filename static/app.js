@@ -5,6 +5,8 @@ const grid = document.getElementById("scenario-grid");
 let scenarios = [];
 let current = null;
 let currentState = null;
+let lastFragment = null;       // flag fragment from the most recent solve
+let walkthroughLoaded = false; // only fetch the solutions once
 
 let pollTimer = null;
 let rafHandle = null;
@@ -123,10 +125,105 @@ async function pollVulnerabilities() {
   try {
     const v = await (await fetch("/api/vulnerabilities")).json();
     document.getElementById("vuln-count").textContent = `${v.count}/${v.total}`;
+    renderCtf(v);
   } catch (e) { /* ignore transient network hiccups */ }
 }
 setInterval(pollVulnerabilities, 3000);
 pollVulnerabilities();
+
+// ---------------- capture the flag ----------------
+
+function renderCtf(v) {
+  document.getElementById("ctf-count").textContent = v.count;
+
+  // one chip per challenge; its fragment shows once that challenge is solved
+  const box = document.getElementById("ctf-fragments");
+  const slots = scenarios.length ? scenarios : v.found.map((id) => ({ id, title: id }));
+  box.textContent = "";
+  for (const sc of slots) {
+    const got = v.parts && v.parts[sc.id];
+    const chip = document.createElement("div");
+    chip.className = "frag-chip" + (got ? " got" : "");
+    const name = document.createElement("span");
+    name.className = "frag-name";
+    name.textContent = sc.title;
+    const val = document.createElement("code");
+    val.className = "frag-val";
+    val.textContent = got || "\u2022\u2022\u2022\u2022\u2022\u2022";
+    chip.append(name, val);
+    box.appendChild(chip);
+  }
+
+  // the full flag appears only once every fragment is in hand
+  const asm = document.getElementById("ctf-assembled");
+  if (v.all_solved && v.combined_flag) {
+    document.getElementById("ctf-flag").textContent = v.combined_flag;
+    asm.classList.remove("hidden");
+  } else {
+    asm.classList.add("hidden");
+  }
+
+  if (v.unlocked && !walkthroughLoaded) loadWalkthrough();
+}
+
+document.getElementById("flag-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const input = document.getElementById("flag-input");
+  const msg = document.getElementById("flag-msg");
+  const flag = input.value.trim();
+  if (!flag) return;
+  msg.textContent = "checking\u2026";
+  msg.className = "flag-msg";
+  try {
+    const r = await (await fetch("/api/submit-flag", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ flag }),
+    })).json();
+    if (r.ok) {
+      msg.textContent = r.via === "master"
+        ? "Master key accepted \u2014 walkthrough unlocked."
+        : "Flag accepted \u2014 walkthrough unlocked.";
+      msg.className = "flag-msg ok";
+      input.value = "";
+      loadWalkthrough();
+    } else {
+      msg.textContent = "Not accepted. Solve all 8 and submit the assembled flag, or enter your master key.";
+      msg.className = "flag-msg err";
+    }
+  } catch (err) {
+    msg.textContent = "Network error \u2014 try again.";
+    msg.className = "flag-msg err";
+  }
+});
+
+async function loadWalkthrough() {
+  try {
+    const w = await (await fetch("/api/walkthrough")).json();
+    if (!w.unlocked) return;
+    walkthroughLoaded = true;
+    const box = document.getElementById("walkthrough");
+    box.textContent = "";
+    const h = document.createElement("h3");
+    h.textContent = "Lab walkthrough \u2014 solutions";
+    box.appendChild(h);
+    for (const s of w.solutions) {
+      const card = document.createElement("div");
+      card.className = "wt-card";
+      const t = document.createElement("div");
+      t.className = "wt-title";
+      t.textContent = s.title;
+      const idea = document.createElement("p");
+      idea.className = "wt-idea";
+      idea.textContent = s.idea;
+      const pre = document.createElement("pre");
+      pre.className = "wt-steps";
+      pre.textContent = s.steps.join("\n");
+      card.append(t, idea, pre);
+      box.appendChild(card);
+    }
+    box.classList.remove("hidden");
+  } catch (e) { /* ignore */ }
+}
 
 function renderGrid() {
   grid.innerHTML = "";
@@ -284,6 +381,7 @@ termForm.addEventListener("submit", async (e) => {
   maybeTriggerFx();
 
   if (data.newly_complete) {
+    lastFragment = data.flag_part || null;
     pollVulnerabilities();
     setTimeout(showSuccess, 1300); // let the hijack visually play out first
   }
@@ -306,8 +404,19 @@ function appendTerm(text, kind) {
 }
 
 function showSuccess() {
-  document.getElementById("success-detail").textContent =
-    "You completed the objective for \u201c" + current.title + "\u201d. Try the reset button to redo it, or head back to the range for another scenario.";
+  if (!current) return;   // player already left the scenario before the popup fired
+  const d = document.getElementById("success-detail");
+  d.textContent =
+    "You completed the objective for \u201c" + current.title + "\u201d. Reset to run it again, or head back to the range for another scenario.";
+  if (lastFragment) {
+    const f = document.createElement("div");
+    f.className = "success-fragment";
+    f.append("Flag fragment captured \u2014 ");
+    const code = document.createElement("code");
+    code.textContent = lastFragment;
+    f.append(code);
+    d.appendChild(f);
+  }
   document.getElementById("success-overlay").classList.remove("hidden");
 }
 

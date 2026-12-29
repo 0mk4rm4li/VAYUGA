@@ -6,6 +6,24 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Added
+- **Capture-the-flag progress and a gated walkthrough** (`progress.py`,
+  `solutions.py`). Every challenge solved -- from the dashboard *or* the big
+  screen -- reveals a flag fragment and counts toward a single shared 0/8 tally.
+  Collect all eight, assemble the flag, and submit it in the dashboard's flag
+  portal to unlock the per-challenge lab solutions. Fragments and the combined
+  flag are randomised on every container start. A private master key
+  (`ROTOR_MASTER_KEY`, kept in a git-ignored `.env`, never committed) unlocks the
+  walkthrough without finishing all eight. The big-screen objective-complete
+  popup shows the captured fragment too.
+
+### Changed
+- **The idle chase camera no longer slowly orbits** when the aircraft is steady;
+  it holds a fixed angle and only leads the turn while moving.
+- **Adaptive render resolution now runs in every quality tier**, not just
+  "auto", so a locked "high" on a big display drops pixels under load instead of
+  stuttering and recovers when there is headroom.
+
+### Added (earlier this cycle)
 - **Live Range with a real MAVLink endpoint.** The free world now runs behind a
   genuine MAVLink server (`mavbridge.py`), so real tools -- mavproxy, pymavlink,
   QGroundControl -- attack the simulated drone over TCP 5760 / UDP 14550. HTTP

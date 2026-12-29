@@ -140,6 +140,43 @@ Everyone who can reach the server shares this one target, so several
 attackers can work on it together. There is no login: run it on a network
 you trust.
 
+## Real tools, simulated target
+
+The free world is a **real MAVLink endpoint**, so you can skip the built-in
+console and attack it with the actual tools, exactly as you would a real
+drone — only the target is simulated and nothing is transmitted over the air.
+
+```bash
+mavproxy.py --master=tcp:HOST:5760      # or udp:HOST:14550, or QGroundControl
+# then, at the MAV> prompt:
+arm throttle
+mode guided
+takeoff 20
+```
+
+- **MAVLink over TCP 5760 / UDP 14550.** The link never authenticates, so any
+  `pymavlink` script, MAVProxy session or QGroundControl connection can arm and
+  fly it. The 3D big screen shows the result in real time.
+- **GPS spoofing with real messages.** Send `GPS_INPUT` and the autopilot
+  trusts it — a software GPS-spoofing feed with no radio.
+- **Real ArduPilot (optional).** Set `ROTOR_SITL=1` (and build with
+  `WITH_SITL=1`) and the range runs a genuine ArduPilot SITL autopilot behind
+  the same ports: real arming checks, EKF and failsafes.
+- **Real WiFi handshake.** A genuine WPA2 capture is served at `/range`; crack
+  it with real `aircrack-ng` or hashcat. Its passphrase is the drone's own, so
+  the recovered key takes over the live WiFi link.
+
+```bash
+curl -s http://HOST:5000/range/DroneNet_7301.cap -o hs.cap
+curl -s http://HOST:5000/range/wordlist.txt -o words.txt
+aircrack-ng -w words.txt hs.cap
+```
+
+What the range will **not** do is transmit: no over-the-air deauth, no GPS
+radio spoofing, nothing that touches a network or device you don't own. The
+tools are real; the target is a simulation. See the
+[Walkthrough](docs/WALKTHROUGH.md) for a full real-tools guide.
+
 ## Scenarios
 
 | Category | Beginner | Intermediate |
@@ -164,6 +201,9 @@ process:
   session state, and exposes the scenario API the frontend polls.
 - `freeworld.py` — the free-world simulation; `room.py` — the shared
   target behind the big screen; `rotor.py` — the terminal client.
+- `mavbridge.py` — the real MAVLink endpoint in front of the free world;
+  `sitlbridge.py` — the optional real-ArduPilot-SITL backend; `handshake.py`
+  — builds and verifies the real WPA2 capture served at `/range`.
 - `static/flight/` — the 3D flight view: `index.js` (render pipeline,
   camera), `atmosphere.js` (sky + clouds), `textures.js` (PBR texture
   synthesis), `drone.js`, `world.js`, `particles.js`, `audio.js`. Every

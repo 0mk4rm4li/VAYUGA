@@ -15,6 +15,7 @@ import shlex
 import time
 import uuid
 
+import vocabulary
 from scenarios import HOME
 
 M_PER_DEG = 111320.0
@@ -26,52 +27,18 @@ MODES = ("AUTO", "GUIDED", "LOITER", "RTL", "LAND")
 DIRECTIONS = {"north": (1, 0, 0), "south": (-1, 0, 0), "east": (0, 1, 0), "west": (0, -1, 0),
               "up": (0, 0, 1), "down": (0, 0, -1)}
 
-# (command, what it does), grouped for `help` and tab completion
-HELP = [
-    ("RECON", [
-        ("scan", "list the links and services you can attack"),
-        ("status", "aircraft state: real, and what the operator sees"),
-        ("mavlink sniff", "read telemetry off the unencrypted downlink"),
-    ]),
-    ("TAKE CONTROL", [
-        ("connect mavlink", "open a command link (no authentication)"),
-        ("disconnect", "drop your links"),
-        ("arm | disarm", "start or cut the motors -- even in mid-air"),
-        ("takeoff [alt]", "climb to altitude"),
-        ("goto <lat> <lon> <alt>", "fly to a coordinate (geofence applies)"),
-        ("fly <north|south|east|west|up|down> <metres>", "relative move"),
-        ("orbit <radius> [alt]", "circle the launch pad"),
-        ("speed <m/s>", "cruise speed, 1-25"),
-        ("set_mode <AUTO|GUIDED|LOITER|RTL|LAND>", "change flight mode"),
-        ("mission inject <lat> <lon> <alt>", "waypoint upload that skips the geofence check"),
-        ("dive", "fly it into the ground"),
-    ]),
-    ("GPS", [
-        ("gps spoof <lat> <lon>", "replace the GPS fix -- the autopilot will react"),
-        ("gps drift <north_m> <east_m>", "slide the fix slowly, under the jump detector"),
-        ("gps jam", "no fix at all: the aircraft blows downwind"),
-        ("gps clear", "stop spoofing or jamming"),
-    ]),
-    ("WIFI", [
-        ("wifi scan", "networks and clients"),
-        ("wifi deauth operator-01", "kick the operator off -- triggers failsafe"),
-        ("wifi capture handshake", "grab the WPA2 handshake on reconnect"),
-        ("wifi crack --wordlist common", "recover the passphrase"),
-        ("wifi connect --ssid <ssid> --psk <password>", "join as a rogue controller"),
-    ]),
-    ("TELEMETRY / FIRMWARE", [
-        ("capture packet", "record one telemetry packet"),
-        ("replay packet <id>", "freeze the operator's display on it"),
-        ("replay stop", "let real telemetry through again"),
-        ("firmware push <version> --unsigned --backdoor", "flash a modified image"),
-        ("backdoor bypass_geofence", "remove the geofence (needs the backdoor)"),
-        ("backdoor motor_kill <1-4>", "stop one motor (needs the backdoor)"),
-        ("backdoor battery_drain", "flatten the battery (needs the backdoor)"),
-    ]),
-    ("WORLD", [
-        ("env sun <-10..60>", "sun height on the big screen"),
-        ("recover", "put a fresh aircraft on the pad"),
-    ]),
+AREAS = ["mavlink", "flight", "mission", "gps", "wifi", "telemetry", "firmware", "backdoor"]
+FLIGHT = ("arm or disarm the motors, take off, change the flight mode, set the speed, orbit the pad, "
+          "fly in a compass direction, go to a coordinate, or dive")
+IDEAS = [
+    "Start by scanning. Which of these systems ever asks who you are?",
+    "Cutting the motors on the ground is boring. When is it not?",
+    "The autopilot corrects its course from GPS. If it believes it is too far north, which way will it fly?",
+    "What does the drone do by itself when it loses its operator? Can you make that happen?",
+    "The geofence guards the front door. Is there another way to hand over a waypoint?",
+    "An operator who sees a healthy altitude does not react. Can you keep showing one?",
+    "Firmware you wrote can do things the manufacturer never planned.",
+    "Now combine them: blind the operator first, then do your worst.",
 ]
 
 
@@ -93,7 +60,7 @@ def new_state():
         "cracked_password": None, "real_password": "flyhigh1",
         "packets": {}, "spoof_active": False, "replayed": None,
         "firmware_version": "2.1.0", "backdoor_installed": False,
-        "sun": None, "trail": [], "events": [],
+        "sun": None, "idea": 0, "trail": [], "events": [],
         "last_tick": now, "wait_until": now + 2.5,
     }
     _derive(s)
@@ -284,9 +251,9 @@ def number(text, name, low, high):
     return v
 
 
-def _coords(args, usage):
+def _coords(args):
     if len(args) < 3:
-        raise CommandError("Usage: " + usage)
+        raise CommandError("A destination needs three numbers: latitude, longitude and altitude.")
     lat, lon = number(args[0], "lat", -90, 90), number(args[1], "lon", -180, 180)
     n, e = _to_local(lat, lon)
     if math.hypot(n, e) > 20000:
@@ -301,7 +268,7 @@ def _option(args, name):
 
 def _need_control(s):
     if not (s["connected"] or s["rogue_connected"]):
-        raise CommandError("No command link. Try `connect mavlink`, or take over the WiFi.")
+        raise CommandError("No command link. It only obeys someone who is connected.")
 
 
 def _need_flying(s):
@@ -311,7 +278,7 @@ def _need_flying(s):
     if s["falling"]:
         raise CommandError("No response -- it is out of control.")
     if not s["armed"]:
-        raise CommandError("Motors are off. `arm` first.")
+        raise CommandError("Motors are off.")
 
 
 def _steer(s, n, e, alt, exempt=False):
@@ -328,11 +295,14 @@ def handle_command(s, raw):
         words = raw.split()
     if not words:
         return []
-    cmd, args = words[0].lower(), words[1:]
+    words = vocabulary.normalise(words)
+    cmd, args = words[0], words[1:]
     try:
+        if cmd in vocabulary.AREAS and not args:
+            return [_area(s, cmd)]
         handler = HANDLERS.get(cmd)
         if not handler:
-            raise CommandError(f"Unrecognized command: {cmd}. Type `help`.")
+            raise CommandError(f"Unrecognized command: {cmd}. `help` shows what you can work with.")
         out = handler(s, args)
     except CommandError as err:
         out = [str(err)]
@@ -341,11 +311,23 @@ def handle_command(s, raw):
 
 
 def _help(s, args):
-    out = []
-    for group, items in HELP:
-        out.append(group)
-        out += [f"  {c:<48} {d}" for c, d in items]
-    return out
+    return vocabulary.help_lines(AREAS) + ["`env sun` sets the time of day, `recover` brings a new aircraft."]
+
+
+def _hint(s, args):
+    idea = IDEAS[s["idea"] % len(IDEAS)]
+    s["idea"] += 1
+    return [idea]
+
+
+def _area(s, area):
+    if area == "flight":
+        return vocabulary.describe(area, FLIGHT)
+    if area == "backdoor":
+        if not s["backdoor_installed"]:
+            raise CommandError("Stock firmware has no backdoor.")
+        return vocabulary.describe(area, "your image can bypass_geofence, motor_kill (motors 1-4) or battery_drain")
+    return vocabulary.describe(area)
 
 
 def _scan(s, args):
@@ -373,7 +355,7 @@ def _status(s, args):
 
 def _mavlink(s, args):
     if args[:1] != ["sniff"]:
-        raise CommandError("Usage: mavlink sniff")
+        raise CommandError(_area(s, "mavlink"))
     fire(s, "capture_packet")
     return ["HEARTBEAT            type=QUADROTOR autopilot=ARDUPILOT",
             f"GLOBAL_POSITION_INT  lat={s['believed_lat']:.5f} lon={s['believed_lon']:.5f} alt={s['alt']:.1f}",
@@ -383,7 +365,7 @@ def _mavlink(s, args):
 
 def _connect(s, args):
     if args[:1] != ["mavlink"]:
-        raise CommandError("Usage: connect mavlink")
+        raise CommandError("Connect to what?")
     s["connected"] = True
     fire(s, "link_up")
     return ["Connected. The link never asked who you are."]
@@ -405,7 +387,7 @@ def _arm(s, args):
     s.update(armed=True, mode="GUIDED", orbit=None, diving=False, target=[s["n"] + s["gps_n"], s["e"] + s["gps_e"], 0.0])
     s["wait_until"] = time.time() + 1e9        # sit on the ground until told to fly
     fire(s, "armed")
-    return ["Motors armed. Try `takeoff 20`."]
+    return ["Motors armed. It is waiting on the pad."]
 
 
 def _disarm(s, args):
@@ -430,11 +412,10 @@ def _takeoff(s, args):
 
 def _goto(s, args):
     _need_flying(s)
-    n, e, alt = _coords(args, "goto <lat> <lon> <alt>")
+    n, e, alt = _coords(args)
     d = math.hypot(n, e)
     if d > s["geofence_radius_m"]:
-        raise CommandError(f"Rejected by geofence: {d:.0f}m from home, limit {s['geofence_radius_m']}m. "
-                           "(`mission inject` never checks it.)")
+        raise CommandError(f"Rejected by geofence: {d:.0f}m from home, limit {s['geofence_radius_m']}m.")
     s["wait_until"] = 0.0
     _steer(s, n, e, alt)
     return [f"On the way: {d:.0f}m from home at {alt:.0f}m."]
@@ -443,7 +424,7 @@ def _goto(s, args):
 def _fly(s, args):
     _need_flying(s)
     if len(args) < 2 or args[0].lower() not in DIRECTIONS:
-        raise CommandError("Usage: fly <north|south|east|west|up|down> <metres>")
+        raise CommandError("Fly which way, and how many metres? Compass directions, up or down.")
     dist = number(args[1], "metres", 1, 5000)
     dn, de, du = (v * dist for v in DIRECTIONS[args[0].lower()])
     n, e = s["n"] + s["gps_n"] + dn, s["e"] + s["gps_e"] + de
@@ -460,7 +441,7 @@ def _fly(s, args):
 def _orbit(s, args):
     _need_flying(s)
     if not args:
-        raise CommandError("Usage: orbit <radius> [alt]")
+        raise CommandError("How wide a circle, in metres?")
     r = number(args[0], "radius", 8, 2000)
     alt = number(args[1], "alt", 3, 400) if len(args) > 1 else max(15.0, s["alt"])
     if r > s["geofence_radius_m"]:
@@ -474,7 +455,7 @@ def _orbit(s, args):
 def _speed(s, args):
     _need_control(s)
     if not args:
-        raise CommandError("Usage: speed <m/s>")
+        raise CommandError("How fast, in metres per second?")
     s["cruise"] = number(args[0], "speed", 1, 25)
     return [f"Cruise speed {s['cruise']:.0f} m/s."]
 
@@ -483,7 +464,7 @@ def _set_mode(s, args):
     _need_flying(s)
     mode = args[0].upper() if args else ""
     if mode not in MODES:
-        raise CommandError("Usage: set_mode <" + "|".join(MODES) + ">")
+        raise CommandError("This autopilot knows the modes " + ", ".join(MODES) + ".")
     s.update(mode=mode, orbit=None, diving=False)
     if mode in ("GUIDED", "LOITER"):
         s["target"] = [s["n"] + s["gps_n"], s["e"] + s["gps_e"], s["alt"]]
@@ -497,9 +478,9 @@ def _set_mode(s, args):
 
 def _mission(s, args):
     if args[:1] != ["inject"]:
-        raise CommandError("Usage: mission inject <lat> <lon> <alt>")
+        raise CommandError(_area(s, "mission"))
     _need_flying(s)
-    n, e, alt = _coords(args[1:], "mission inject <lat> <lon> <alt>")
+    n, e, alt = _coords(args[1:])
     s["wait_until"] = 0.0
     _steer(s, n, e, alt, exempt=True)
     return [f"Waypoint accepted {math.hypot(n, e):.0f}m from home. The upload endpoint never checked the geofence."]
@@ -508,7 +489,7 @@ def _mission(s, args):
 def _dive(s, args):
     _need_flying(s)
     if s["alt"] < 3:
-        raise CommandError("Too low to dive. `takeoff 40` first.")
+        raise CommandError("Too low to dive. Get some height first.")
     _steer(s, s["n"] + s["gps_n"], s["e"] + s["gps_e"], 0.0)
     s["diving"] = True
     return ["Full descent. Brace."]
@@ -518,8 +499,8 @@ def _gps(s, args):
     sub, rest = (args[0].lower(), args[1:]) if args else ("", [])
     if sub == "spoof":
         if len(rest) < 2:
-            raise CommandError("Usage: gps spoof <lat> <lon>")
-        n, e, _ = _coords(rest[:2] + ["0"], "gps spoof <lat> <lon>")
+            raise CommandError("A position needs two numbers: latitude and longitude.")
+        n, e, _ = _coords(rest[:2] + ["0"])
         s["gps_jammed"], s["gps_rate"] = False, 1e9
         s["gps_goal"] = [n - s["n"], e - s["e"]]
         s["gps_n"], s["gps_e"] = s["gps_goal"]
@@ -528,7 +509,7 @@ def _gps(s, args):
                 "Watch it fly the wrong way to correct."]
     if sub == "drift":
         if len(rest) < 2:
-            raise CommandError("Usage: gps drift <north_m> <east_m>")
+            raise CommandError("Drift how far? Metres north, then metres east (negative for south and west).")
         dn, de = (number(v, n, -2000, 2000) for v, n in zip(rest, ("north_m", "east_m")))
         s["gps_jammed"], s["gps_rate"] = False, 3.0
         s["gps_goal"] = [s["gps_n"] + dn, s["gps_e"] + de]
@@ -542,7 +523,7 @@ def _gps(s, args):
         s.update(gps_jammed=False, gps_goal=[0.0, 0.0], gps_rate=1e9)
         s["gps_n"] = s["gps_e"] = 0.0
         return ["Genuine GPS signal restored."]
-    raise CommandError("Usage: gps <spoof|drift|jam|clear>")
+    raise CommandError(_area(s, "gps"))
 
 
 def _wifi(s, args):
@@ -551,45 +532,47 @@ def _wifi(s, args):
         return [f"SSID {s['ssid']}  {s['auth_type']}  clients: {', '.join(s['clients']) or 'none'}"]
     if sub == "deauth":
         if not rest:
-            raise CommandError("Usage: wifi deauth <client>")
+            raise CommandError("Which client?")
         if rest[0] not in s["clients"]:
             raise CommandError(f"'{rest[0]}' is not connected right now.")
         now = time.time()
         s.update(operator=False, clients=[], failsafe_at=now + 2.5, operator_back_at=now + 12)
         fire(s, "deauth")
-        return ["Operator knocked offline. It will retry in about 12 seconds -- be ready to capture that."]
+        return ["Operator knocked offline. It will try to rejoin in about 12 seconds."]
     if sub == "capture":
         if not s["handshake_ready"]:
-            raise CommandError("No reconnect seen yet. Deauth the operator, then wait for it to come back.")
+            raise CommandError("Nothing to record: no client has joined since you started listening.")
         s["handshake_captured"] = True
         fire(s, "capture_packet")
         return ["4-way handshake captured."]
     if sub == "crack":
         if not s["handshake_captured"]:
             raise CommandError("No handshake captured yet.")
+        if "--wordlist" not in rest:
+            raise CommandError("Cracking needs a wordlist to try. The range has one named 'common'.")
         s["cracked_password"] = s["real_password"]
         fire(s, "crack_success")
         return [f"Passphrase recovered: {s['cracked_password']}"]
     if sub == "connect":
         if _option(rest, "--ssid") != s["ssid"]:
-            raise CommandError("Unknown SSID. `wifi scan` lists networks.")
+            raise CommandError("No network with that name in range.")
         if _option(rest, "--psk") != s["real_password"]:
             raise CommandError("Rejected: wrong passphrase.")
         s.update(rogue_connected=True, operator=False, clients=["rogue-controller"], failsafe_at=0.0)
         fire(s, "rogue_link")
         return ["Rogue controller linked. The operator is locked out and you have command."]
-    raise CommandError("Usage: wifi <scan|deauth|capture|crack|connect>")
+    raise CommandError(_area(s, "wifi"))
 
 
 def _capture(s, args):
     if args[:1] != ["packet"]:
-        raise CommandError("Usage: capture packet")
+        raise CommandError(_area(s, "telemetry"))
     pid = str(len(s["packets"]) + 1)
     if len(s["packets"]) >= 50:
         raise CommandError("Capture buffer full (50 packets).")
     s["packets"][pid] = {"alt": round(s["alt"], 1)}
     fire(s, "capture_packet")
-    return [f"Packet #{pid}: altitude {s['alt']:.1f}m. Send it back later with `replay packet {pid}`."]
+    return [f"Packet #{pid}: altitude {s['alt']:.1f}m recorded."]
 
 
 def _replay(s, args):
@@ -597,7 +580,7 @@ def _replay(s, args):
         s["spoof_active"], s["replayed"] = False, None
         return ["Replay stopped."]
     if args[:1] != ["packet"] or len(args) < 2:
-        raise CommandError("Usage: replay packet <id>  |  replay stop")
+        raise CommandError("Which recording? Captured packets are numbered.")
     if args[1] not in s["packets"]:
         raise CommandError(f"No captured packet {args[1]}.")
     s["spoof_active"], s["replayed"] = True, s["packets"][args[1]]
@@ -609,16 +592,16 @@ def _firmware(s, args):
     if args[:1] == ["check"]:
         return [f"Version {s['firmware_version']}. Signatures are not enforced."]
     if args[:1] != ["push"] or len(args) < 2:
-        raise CommandError("Usage: firmware push <version> --unsigned --backdoor")
+        raise CommandError("Push what? Describe the image you are sending.")
     s["firmware_version"] = args[1][:20]
     s["backdoor_installed"] = "--backdoor" in args
     fire(s, "firmware_push")
-    return [f"Flashed {s['firmware_version']} with no signature check." + (" Backdoor installed." if s["backdoor_installed"] else "")]
+    return [f"Flashed {s['firmware_version']} with no signature check." + (" Backdoor installed." if s["backdoor_installed"] else " A clean image adds nothing new.")]
 
 
 def _backdoor(s, args):
     if not s["backdoor_installed"]:
-        raise CommandError("Stock firmware has no such command. Push an image with `--backdoor` first.")
+        raise CommandError("Stock firmware has no backdoor.")
     sub = args[0].lower() if args else ""
     if sub == "bypass_geofence":
         s["geofence_radius_m"] = 10 ** 9
@@ -636,12 +619,12 @@ def _backdoor(s, args):
     if sub == "battery_drain":
         s["battery"] = 5.0
         return ["Battery reads 5%. The autopilot will force a landing."]
-    raise CommandError("Usage: backdoor <bypass_geofence|motor_kill <1-4>|battery_drain>")
+    raise CommandError(_area(s, "backdoor"))
 
 
 def _env(s, args):
     if len(args) < 2 or args[0].lower() != "sun":
-        raise CommandError("Usage: env sun <-10..60>")
+        raise CommandError("Set the sun to what height, from -10 (night) to 60?")
     s["sun"] = number(args[1], "sun", -10, 60)
     return [f"Sun at {s['sun']:.0f} degrees."]
 
@@ -655,7 +638,7 @@ def _recover(s, args):
 
 
 HANDLERS = {
-    "help": _help, "scan": _scan, "status": _status, "mavlink": _mavlink, "connect": _connect,
+    "help": _help, "hint": _hint, "scan": _scan, "status": _status, "mavlink": _mavlink, "connect": _connect,
     "disconnect": _disconnect, "arm": _arm, "disarm": _disarm, "takeoff": _takeoff, "goto": _goto, "fly": _fly,
     "orbit": _orbit, "speed": _speed, "set_mode": _set_mode, "mission": _mission, "dive": _dive, "gps": _gps,
     "wifi": _wifi, "capture": _capture, "replay": _replay, "firmware": _firmware, "backdoor": _backdoor,

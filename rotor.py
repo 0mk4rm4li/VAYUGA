@@ -3,7 +3,7 @@
 rotor -- attack terminal for the Rogue Rotor simulator (standard library only).
 
   python3 rotor.py                          interactive console
-  python3 rotor.py connect mavlink          run one command
+  python3 rotor.py status                   run one command
   python3 rotor.py < attack.txt             run a script
   python3 rotor.py --url http://10.0.0.5:5000
 
@@ -45,7 +45,7 @@ def show(lines):
     for line in lines:
         low = line.lower()
         code = ("1;32" if "***" in line else
-                "33" if any(w in low for w in ("rejected", "usage", "unrecognized", "unknown", "no command link", "must be")) else
+                "33" if any(w in low for w in ("rejected", "unrecognized", "unknown", "no command link", "must be", "needs")) else
                 "36" if line.isupper() else "0")
         print(paint(line, code))
 
@@ -98,7 +98,7 @@ def interactive(server):
     room = server.call("/api/room")
     print(paint("ROGUE ROTOR attack terminal", "1;33"), paint(server.url, "36"))
     print(f"Target: {room['title']}   Big screen: {server.url}/screen")
-    print("`help` lists attacks, `targets` switches scenario, `watch` shows live telemetry, Tab completes.\n")
+    print("`help` shows what you can work with, `hint` nudges you, `targets` lists scenarios, `watch` is live telemetry.\n")
     completion(server)
     prompt = paint("rotor", "1;31") + "> "
     if COLOR:   # let readline ignore the colour codes when measuring the prompt

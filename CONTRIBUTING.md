@@ -19,7 +19,8 @@ All scenario logic lives in `scenarios.py`:
 
 1. Add an entry to the `SCENARIOS` dict with `title`, `category`,
    `category_label`, `difficulty`, `briefing`, `objective`, `hints`, and
-   `commands`.
+   `areas` (what `help` lists; see `vocabulary.py`). Hints and replies must not
+   contain a ready-made command: `tests/test_guidance.py` checks this.
 2. Extend `new_state()` with any scenario-specific fields it needs.
 3. Add a `_handle_<scenario_id>()` function implementing the command logic
    and setting `state["complete"] = True` when the objective is met.

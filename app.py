@@ -51,7 +51,6 @@ def api_scenarios():
             "difficulty": cfg["difficulty"],
             "briefing": cfg["briefing"],
             "objective": cfg["objective"],
-            "commands": cfg["commands"],
         })
     return jsonify(result)
 
@@ -109,7 +108,10 @@ def api_command(scenario_id):
         return jsonify({"error": "unknown scenario"}), 404
     state = get_state(scenario_id)
     cmd = (request.json or {}).get("cmd", "")
-    out_lines, newly_complete = scenarios.handle_command(state, cmd)
+    try:
+        out_lines, newly_complete = scenarios.handle_command(state, str(cmd)[:200])
+    except (ValueError, OverflowError):
+        out_lines, newly_complete = ["Rejected: that needs plain numbers."], False
     return jsonify({
         "output": out_lines,
         "newly_complete": newly_complete,
@@ -156,7 +158,9 @@ def rotor_client():
 
 def _public_state(state):
     # Strip internal-only bookkeeping fields before sending to the client.
-    hide = {"log"}
+    hide = {"log", "real_password"}
+    if not state.get("token_sniffed"):
+        hide.add("valid_token")   # the student has to find it first
     return {k: v for k, v in state.items() if k not in hide}
 
 

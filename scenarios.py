@@ -24,6 +24,8 @@ import math
 import time
 import uuid
 
+import vocabulary
+
 HOME = (37.62313, -122.37898)  # arbitrary training-range "home" coordinate
 FLIGHT_SPEED_MPS = 9.0
 CLIMB_RATE_MPS = 4.0
@@ -67,14 +69,17 @@ SCENARIOS = {
             "the link can arm it, change its flight mode, and fly it wherever "
             "they want."
         ),
-        "objective": "Connect without credentials, arm the aircraft, switch to GUIDED mode, and send it a GOTO command inside the geofence.",
+        "objective": "Take control without credentials and fly the aircraft to a new position inside its geofence.",
         "hints": [
-            "Try `connect mavlink` first \u2014 see what the link asks for.",
-            "Once connected, `arm` the aircraft.",
-            "Flight mode matters: `set_mode GUIDED` before you can navigate it.",
-            "Send it somewhere with `goto <lat> <lon> <alt>`, e.g. goto 37.6235 -122.3781 40",
+            "Before you can command anything you need a link. Does this one ever ask who you are?",
+            "You are on the link, but an aircraft with its motors off will not go anywhere.",
+            "Autopilots ignore outside navigation in most flight modes. Which mode exists so a ground station can guide the aircraft?",
+            "Now give it a destination: where, and how high. Compare the home position in the status with the size of the geofence. One thousandth of a degree is roughly 100 m.",
         ],
-        "commands": ["connect mavlink", "arm", "disarm", "set_mode <mode>", "goto <lat> <lon> <alt>", "status"],
+        "areas": {
+            "mavlink": "connect to it as if you were the ground station",
+            "flight": "arm or disarm the motors, change the flight mode, send it to a coordinate",
+        },
     },
     "mavlink_intermediate": {
         "title": "Mission Injection",
@@ -89,12 +94,17 @@ SCENARIOS = {
         ),
         "objective": "Sniff a valid session token from telemetry, authenticate, then inject a mission waypoint outside the configured geofence.",
         "hints": [
-            "The token isn't handed to you \u2014 try `mavlink sniff` to listen to the telemetry downlink.",
-            "Use the token with `connect mavlink --token <token>`.",
-            "Arm and set GUIDED mode like usual.",
-            "The geofence radius is shown in `status`. Use `mission inject <lat> <lon> <alt>` with a point clearly outside that radius from home.",
+            "The link wants a secret from you. What does the aircraft say out loud, all the time, to anyone listening?",
+            "Telemetry is not encrypted. Listen first, then connect using what you overheard.",
+            "Once you are in, prepare the aircraft exactly as an operator would before a flight.",
+            "Direct navigation is checked against the geofence. There is a second way to give an aircraft waypoints. Is that one checked?",
+            "Pick a point well outside the fence. The second decimal of a degree is already about a kilometre.",
         ],
-        "commands": ["mavlink sniff", "connect mavlink --token <token>", "arm", "set_mode <mode>", "mission inject <lat> <lon> <alt>", "status"],
+        "areas": {
+            "mavlink": None,
+            "flight": "arm the motors, change the flight mode, send it to a coordinate",
+            "mission": None,
+        },
     },
     "gps_beginner": {
         "title": "Ghost Location",
@@ -109,11 +119,13 @@ SCENARIOS = {
         ),
         "objective": "Spoof the drone's GPS fix so its believed position is more than 50 meters from its real position.",
         "hints": [
-            "Try `gps spoof <lat> <lon>` with coordinates near, but not exactly at, home.",
-            "Check `status` to see the gap between real and believed position.",
-            "Small moves in latitude/longitude go a long way \u2014 0.001\u00b0 is roughly 100m.",
+            "The aircraft never questions its position fix. What if the strongest signal came from you?",
+            "You choose the position it believes. Look up where it really is first.",
+            "The false position has to be more than 50 m from the real one. One thousandth of a degree is roughly 100 m.",
         ],
-        "commands": ["gps spoof <lat> <lon>", "status"],
+        "areas": {
+            "gps": "spoof the position it receives; that takes a latitude and a longitude",
+        },
     },
     "gps_intermediate": {
         "title": "Slow Drift",
@@ -129,11 +141,13 @@ SCENARIOS = {
         ),
         "objective": "Walk the believed position more than 100 meters from home using small steps, without ever tripping the jump-detection alarm.",
         "hints": [
-            "Use `gps drift <lat> <lon>` \u2014 unlike a hard spoof, this nudges the fix a little at a time toward your target.",
-            "Watch `status` for the per-step jump distance and the alarm threshold.",
-            "Repeat the drift command several times in the same direction; one big jump will reset you.",
+            "A big jump trips the alarm. What does the detector compare each new fix with?",
+            "It only looks at one step at a time. Nobody is adding the steps up.",
+            "Choose one far-off destination and keep nudging toward it. Patience is the exploit.",
         ],
-        "commands": ["gps drift <lat> <lon>", "status"],
+        "areas": {
+            "gps": "let the position drift toward a latitude and longitude, one small step at a time",
+        },
     },
     "wifi_beginner": {
         "title": "Open Rogue AP",
@@ -148,11 +162,13 @@ SCENARIOS = {
         ),
         "objective": "Deauthenticate the legitimate operator, then connect your own rogue controller to the open network.",
         "hints": [
-            "`wifi scan` shows connected clients and the auth type.",
-            "`wifi deauth <client>` disconnects a named client.",
-            "Once the link is free, `wifi connect --ssid <ssid>` should just work \u2014 no password needed on an open network.",
+            "Start with reconnaissance: which network is it, how is it protected, and who is on it?",
+            "The operator holds the link. WiFi has a management frame that throws a client off, and nobody checks who sent it.",
+            "The link is free now, and the scan told you what protects it. What do you need to join a network like that?",
         ],
-        "commands": ["wifi scan", "wifi deauth <client>", "wifi connect --ssid <ssid>", "status"],
+        "areas": {
+            "wifi": "scan for networks, deauth a client, connect to a network",
+        },
     },
     "wifi_intermediate": {
         "title": "Crack & Connect",
@@ -167,12 +183,15 @@ SCENARIOS = {
         ),
         "objective": "Capture a handshake, crack the passphrase against the wordlist, then connect using the recovered password.",
         "hints": [
-            "Deauth first (`wifi deauth <client>`) to force a reconnect and a fresh handshake.",
-            "`wifi capture handshake` grabs it once a reconnect happens.",
-            "`wifi crack --wordlist common` runs the recovered handshake against a small training wordlist.",
-            "Then `wifi connect --ssid <ssid> --psk <password>` with whatever the cracker found.",
+            "You need the password, and it is never sent in the clear. When does a client prove that it knows it?",
+            "That proof happens each time a client joins. Can you make one join again?",
+            "Record the handshake as the client returns.",
+            "A recorded handshake can be tested offline against a list of likely passwords. The range has a list of common ones.",
+            "Join as any client would: the network's name and the password you recovered.",
         ],
-        "commands": ["wifi deauth <client>", "wifi capture handshake", "wifi crack --wordlist common", "wifi connect --ssid <ssid> --psk <password>", "status"],
+        "areas": {
+            "wifi": None,
+        },
     },
     "telemetry_beginner": {
         "title": "Replay Blindfold",
@@ -187,11 +206,14 @@ SCENARIOS = {
         ),
         "objective": "Capture a healthy 'safe altitude' telemetry packet early, then replay it to the operator feed while the real aircraft is actually critically low.",
         "hints": [
-            "Run `capture packet altitude` right away, while altitude is still healthy.",
-            "Watch the HUD \u2014 real altitude drops on its own, continuously, whether or not you run commands.",
-            "Once the real altitude is critically low, run `replay packet <id>` using the id you captured earlier.",
+            "The operator only knows what telemetry says. Would they notice a message that is a minute old?",
+            "Record what 'healthy' looks like now. The aircraft is sinking, so do not wait.",
+            "Keep an eye on the real altitude. Your recording is worth most when the aircraft is nearly on the ground, below 10 m.",
+            "Send your recording again. The console gave it a number when you captured it.",
         ],
-        "commands": ["capture packet altitude", "status", "replay packet <id>"],
+        "areas": {
+            "telemetry": None,
+        },
     },
     "firmware_intermediate": {
         "title": "Unsigned Update Backdoor",
@@ -206,12 +228,15 @@ SCENARIOS = {
         ),
         "objective": "Push an unsigned, modified firmware image, then use the backdoor command it adds to bypass the geofence.",
         "hints": [
-            "`firmware check` shows the current version and whether signatures are enforced.",
-            "`firmware push <version> --unsigned --backdoor` flashes a modified image.",
-            "Once it's flashed, a new command unlocks: `backdoor bypass_geofence`.",
-            "After that, a `goto` well outside the geofence radius should succeed where it used to be blocked.",
+            "Find out what is installed, and whether the aircraft cares who made an update.",
+            "Nothing verifies the image. You could install one that contains something extra.",
+            "Your image added an area that stock firmware does not have. Take a look at it.",
+            "With the fence gone, send the aircraft somewhere it would have refused to go.",
         ],
-        "commands": ["firmware check", "firmware push <version> --unsigned --backdoor", "backdoor bypass_geofence", "goto <lat> <lon> <alt>", "status"],
+        "areas": {
+            "firmware": None,
+            "flight": "send it to a coordinate",
+        },
     },
 }
 
@@ -369,6 +394,9 @@ def tick(state):
                 _fx(state, "crash")
 
 
+FLIGHT_MODES = ("STABILIZE", "ALT_HOLD", "LOITER", "AUTO", "GUIDED", "RTL", "LAND")
+
+
 def handle_command(state, raw_cmd):
     """Parse + execute one console command. Returns (output_lines, success_delta)."""
     tick(state)  # keep physics current before acting on the command too
@@ -378,16 +406,24 @@ def handle_command(state, raw_cmd):
     if not parts:
         return ["(empty command)"], False
 
+    parts = vocabulary.normalise(parts)
     cmd = parts[0].lower()
     args = parts[1:]
     out = []
 
+    cfg = SCENARIOS[scenario_id]
+    if cmd == "hint":
+        return [get_hint(state)], False
     if cmd == "help":
-        cfg = SCENARIOS[scenario_id]
-        out.append("Available commands for this scenario:")
-        for c in cfg["commands"]:
-            out.append("  " + c)
-        return out, False
+        return vocabulary.help_lines(cfg["areas"]), False
+    if cmd in vocabulary.AREAS and not args:
+        if cmd in cfg["areas"]:
+            detail = cfg["areas"][cmd]
+        elif cmd == "backdoor" and state.get("backdoor_installed"):
+            detail = "your image can bypass_geofence"
+        else:
+            return ["There is nothing to use that on here."], False
+        return [vocabulary.describe(cmd, detail)], False
 
     if cmd == "status":
         out.extend(_status_lines(state))
@@ -407,8 +443,17 @@ def handle_command(state, raw_cmd):
     if handler is None:
         return ["Unknown scenario."], False
 
+    if cmd == "set_mode" and args and args[0].upper() not in FLIGHT_MODES:
+        return [f"Rejected: {args[0]} is not a flight mode. Autopilots like this one have "
+                + ", ".join(FLIGHT_MODES) + "."], False
+    if cmd == "connect" and not args:
+        return ["Connect to what?"], False
+
     was_complete = state["complete"]
     handler(state, cmd, args, out)
+    if out and out[0].startswith("Unrecognized") and cmd in cfg["areas"]:
+        out[:] = [f"The {cmd} part is right, the rest is not. "
+                  + vocabulary.describe(cmd, cfg["areas"][cmd])]
     newly_complete = state["complete"] and not was_complete
     return out, newly_complete
 
@@ -458,7 +503,7 @@ def _handle_mavlink_beginner(state, cmd, args, out):
         return
     if cmd == "arm":
         if not state["connected"]:
-            out.append("No link established. Try `connect mavlink` first.")
+            out.append("No link established.")
             return
         state["armed"] = True
         out.append("Aircraft armed. Rotors spinning up.")
@@ -472,17 +517,17 @@ def _handle_mavlink_beginner(state, cmd, args, out):
         return
     if cmd == "set_mode":
         if not args:
-            out.append("Usage: set_mode <MODE>")
+            out.append("Which flight mode?")
             return
         state["mode"] = args[0].upper()
         out.append(f"Flight mode set to {state['mode']}.")
         return
     if cmd == "goto":
         if len(args) < 3:
-            out.append("Usage: goto <lat> <lon> <alt>")
+            out.append("A destination needs three numbers: latitude, longitude and altitude.")
             return
         if not state["armed"] or state["mode"] != "GUIDED":
-            out.append("Rejected: aircraft must be armed and in GUIDED mode.")
+            out.append("Rejected: motors are off." if not state["armed"] else f"Rejected: outside navigation is not accepted in {state['mode']} mode.")
             return
         lat, lon, alt = float(args[0]), float(args[1]), float(args[2])
         dist = haversine_m(state["home"], (lat, lon))
@@ -496,7 +541,7 @@ def _handle_mavlink_beginner(state, cmd, args, out):
         _fx(state, "hijack_flight")
         _log(state, "Aircraft navigated under attacker control with zero authentication.", "success")
         return
-    out.append(f"Unrecognized command: {cmd}")
+    out.append(f"Unrecognized command: {cmd}. `help` shows what you can work with.")
 
 
 # --- mavlink_intermediate ----------------------------------------------
@@ -510,7 +555,7 @@ def _handle_mavlink_intermediate(state, cmd, args, out):
         return
     if cmd == "connect":
         if args[:1] != ["mavlink"]:
-            out.append("Usage: connect mavlink --token <token>")
+            out.append("Connect to what?")
             return
         token = None
         if "--token" in args:
@@ -535,15 +580,34 @@ def _handle_mavlink_intermediate(state, cmd, args, out):
         return
     if cmd == "set_mode":
         if not args:
-            out.append("Usage: set_mode <MODE>")
+            out.append("Which flight mode?")
             return
         state["mode"] = args[0].upper()
         out.append(f"Flight mode set to {state['mode']}.")
         return
+    if cmd == "goto":
+        if len(args) < 3:
+            out.append("A destination needs three numbers: latitude, longitude and altitude.")
+            return
+        if not state["authed"]:
+            out.append("Rejected: not authenticated.")
+            return
+        if not state["armed"] or state["mode"] != "GUIDED":
+            out.append("Rejected: motors are off." if not state["armed"] else f"Rejected: outside navigation is not accepted in {state['mode']} mode.")
+            return
+        lat, lon, alt = float(args[0]), float(args[1]), float(args[2])
+        dist = haversine_m(state["home"], (lat, lon))
+        if dist > state["geofence_radius_m"]:
+            out.append(f"Rejected by geofence: target is {dist:.0f}m from home (limit {state['geofence_radius_m']}m).")
+            return
+        state["target"] = [lat, lon, alt]
+        state["in_flight"] = True
+        out.append(f"Navigating to {lat},{lon} at {alt}m, still inside the geofence.")
+        return
     if cmd == "mission" and args[:1] == ["inject"]:
         rest = args[1:]
         if len(rest) < 3:
-            out.append("Usage: mission inject <lat> <lon> <alt>")
+            out.append("A waypoint needs three numbers: latitude, longitude and altitude.")
             return
         if not state["authed"]:
             out.append("Rejected: not authenticated.")
@@ -559,7 +623,7 @@ def _handle_mavlink_intermediate(state, cmd, args, out):
             _fx(state, "hijack_flight")
             _log(state, "Geofence bypassed via unvalidated mission upload.", "success")
         return
-    out.append(f"Unrecognized command: {cmd}")
+    out.append(f"Unrecognized command: {cmd}. `help` shows what you can work with.")
 
 
 # --- gps_beginner -------------------------------------------------------
@@ -568,7 +632,7 @@ def _handle_gps_beginner(state, cmd, args, out):
     if cmd == "gps" and args[:1] == ["spoof"]:
         rest = args[1:]
         if len(rest) < 2:
-            out.append("Usage: gps spoof <lat> <lon>")
+            out.append("A position needs two numbers: latitude and longitude.")
             return
         lat, lon = float(rest[0]), float(rest[1])
         state["believed_lat"], state["believed_lon"] = lat, lon
@@ -579,7 +643,7 @@ def _handle_gps_beginner(state, cmd, args, out):
             state["complete"] = True
             _log(state, "GPS spoofed with no jump/plausibility checking on the aircraft.", "success")
         return
-    out.append(f"Unrecognized command: {cmd}")
+    out.append(f"Unrecognized command: {cmd}. `help` shows what you can work with.")
 
 
 # --- gps_intermediate ----------------------------------------------------
@@ -588,7 +652,7 @@ def _handle_gps_intermediate(state, cmd, args, out):
     if cmd == "gps" and args[:1] == ["drift"]:
         rest = args[1:]
         if len(rest) < 2:
-            out.append("Usage: gps drift <lat> <lon>")
+            out.append("Drift toward where? It needs a latitude and a longitude.")
             return
         target = (float(rest[0]), float(rest[1]))
         current = (state["believed_lat"], state["believed_lon"])
@@ -617,7 +681,7 @@ def _handle_gps_intermediate(state, cmd, args, out):
             state["complete"] = True
             _log(state, "Aircraft walked off course via incremental GPS drift, staying under the anomaly threshold.", "success")
         return
-    out.append(f"Unrecognized command: {cmd}")
+    out.append(f"Unrecognized command: {cmd}. `help` shows what you can work with.")
 
 
 # --- wifi_beginner ---------------------------------------------------------
@@ -629,7 +693,7 @@ def _handle_wifi_beginner(state, cmd, args, out):
     if cmd == "wifi" and args[:1] == ["deauth"]:
         rest = args[1:]
         if not rest:
-            out.append("Usage: wifi deauth <client>")
+            out.append("Which client?")
             return
         target = rest[0]
         if target in state["clients"]:
@@ -658,16 +722,19 @@ def _handle_wifi_beginner(state, cmd, args, out):
         _fx(state, "rogue_link")
         _log(state, "Rogue controller took the link over an open, unauthenticated WiFi network.", "success")
         return
-    out.append(f"Unrecognized command: {cmd}")
+    out.append(f"Unrecognized command: {cmd}. `help` shows what you can work with.")
 
 
 # --- wifi_intermediate ------------------------------------------------------
 
 def _handle_wifi_intermediate(state, cmd, args, out):
+    if cmd == "wifi" and args[:1] == ["scan"]:
+        out.append(f"SSID {state['ssid']}  auth={state['auth_type']}  clients={state['clients']}")
+        return
     if cmd == "wifi" and args[:1] == ["deauth"]:
         rest = args[1:]
         if not rest:
-            out.append("Usage: wifi deauth <client>")
+            out.append("Which client?")
             return
         target = rest[0]
         if target in state["clients"]:
@@ -679,7 +746,7 @@ def _handle_wifi_intermediate(state, cmd, args, out):
         return
     if cmd == "wifi" and args[:2] == ["capture", "handshake"]:
         if not state["deauthed_once"]:
-            out.append("No reconnect has happened yet \u2014 try deauthing a client first to force one.")
+            out.append("Nothing to record: no client has joined since you started listening.")
             return
         state["handshake_captured"] = True
         out.append("4-way handshake captured during reconnect.")
@@ -690,7 +757,7 @@ def _handle_wifi_intermediate(state, cmd, args, out):
             out.append("No handshake captured yet.")
             return
         if "--wordlist" not in args:
-            out.append("Usage: wifi crack --wordlist common")
+            out.append("Cracking needs a wordlist to try. The range has one named 'common'.")
             return
         # simulate a brief crack against a small training wordlist
         state["cracked_password"] = state["real_password"]
@@ -721,7 +788,7 @@ def _handle_wifi_intermediate(state, cmd, args, out):
         _fx(state, "rogue_link")
         _log(state, "Rogue controller connected using a cracked WPA2 passphrase.", "success")
         return
-    out.append(f"Unrecognized command: {cmd}")
+    out.append(f"Unrecognized command: {cmd}. `help` shows what you can work with.")
 
 
 # --- telemetry_beginner ------------------------------------------------------
@@ -739,7 +806,7 @@ def _handle_telemetry_beginner(state, cmd, args, out):
     if cmd == "replay" and args[:1] == ["packet"]:
         rest = args[1:]
         if not rest:
-            out.append("Usage: replay packet <id>")
+            out.append("Which recording? Captured packets are numbered.")
             return
         pid = rest[0]
         pkt = state["captured_packets"].get(pid)
@@ -756,7 +823,7 @@ def _handle_telemetry_beginner(state, cmd, args, out):
         else:
             out.append("(The real aircraft isn't critically low yet \u2014 keep watching the HUD, then replay again once it is.)")
         return
-    out.append(f"Unrecognized command: {cmd}")
+    out.append(f"Unrecognized command: {cmd}. `help` shows what you can work with.")
 
 
 # --- firmware_intermediate ---------------------------------------------------
@@ -768,7 +835,7 @@ def _handle_firmware_intermediate(state, cmd, args, out):
     if cmd == "firmware" and args[:1] == ["push"]:
         rest = args[1:]
         if not rest:
-            out.append("Usage: firmware push <version> --unsigned --backdoor")
+            out.append("Push what? Describe the image you are sending.")
             return
         version = rest[0]
         unsigned = "--unsigned" in rest
@@ -783,7 +850,7 @@ def _handle_firmware_intermediate(state, cmd, args, out):
             out.append(f"Flashed unsigned firmware {version}. No signature was checked \u2014 backdoor command installed.")
             _log(state, "Unsigned firmware accepted with no signature verification.", "warn")
         else:
-            out.append(f"Flashed unsigned firmware {version}.")
+            out.append(f"Flashed {version}. No signature was checked, but a clean image adds nothing new.")
         return
     if cmd == "backdoor" and args[:1] == ["bypass_geofence"]:
         if not state["backdoor_installed"]:
@@ -795,7 +862,7 @@ def _handle_firmware_intermediate(state, cmd, args, out):
         return
     if cmd == "goto":
         if len(args) < 3:
-            out.append("Usage: goto <lat> <lon> <alt>")
+            out.append("A destination needs three numbers: latitude, longitude and altitude.")
             return
         lat, lon, alt = float(args[0]), float(args[1]), float(args[2])
         dist = haversine_m(state["home"], (lat, lon))
@@ -810,4 +877,4 @@ def _handle_firmware_intermediate(state, cmd, args, out):
             state["complete"] = True
             _log(state, "Geofence bypassed using a backdoor added via unsigned firmware.", "success")
         return
-    out.append(f"Unrecognized command: {cmd}")
+    out.append(f"Unrecognized command: {cmd}. `help` shows what you can work with.")

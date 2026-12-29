@@ -40,7 +40,7 @@ There are two ways to play, and they keep separate state:
 - **Big screen + terminal:** one drone shared by everyone. Solving a
   challenge here does not change the dashboard's count.
 
-The same commands work in both, except `targets`, `use`, `hint`, `reset` and
+The same commands work in both, except `targets`, `use`, `reset` and
 `watch`, which are for the terminal. The dashboard has buttons instead.
 
 ## 2. The big screen
@@ -81,16 +81,18 @@ From another computer, replace `localhost` with the server's IP address.
 
 | Command | Does |
 |---|---|
-| `help` | List the attacks for the current target |
+| `help` | Name the areas you can work with. It never shows an attack command |
+| `gps`, `wifi`, ... | An area's name alone describes what is possible there |
 | `targets` | List the free world and all challenges |
 | `use <name>` | Load one onto the big screen |
-| `hint` | Next hint (challenges only) |
+| `hint` | A question that points the right way |
 | `status` | Current state of the target |
 | `watch` | Live telemetry; `Ctrl+C` stops it |
 | `reset` | Start the current target again |
 | `exit` | Leave |
 
-`Tab` completes commands. Text after `#` is ignored, so you can paste the
+`Tab` completes the commands in this table, but not attacks. The console also
+accepts other sensible phrasings, such as `mavlink connect` or `spoof gps`. Text after `#` is ignored, so you can paste the
 blocks below as they are. Where a block says `# wait`, pause before
 pasting the rest.
 
@@ -506,7 +508,7 @@ simulated drone, so run it only on a network you trust.
 | Other computers cannot connect | Allow port 5000 through the firewall. With WSL2, Windows may also need a port forward |
 | `Rejected by geofence` | The point is over 150 m from home. Change only the third or fourth decimal |
 | `No command link` | Run `connect mavlink` first |
-| `Unrecognized command` | It may belong to another target. Run `help` |
+| `Unrecognized command` | It may belong to another target. `help` shows what this one has |
 | `The aircraft is wreckage` | `recover`, or reset on the big screen |
 | "3D too slow here" or "3D unavailable" on the dashboard | Turn on hardware acceleration in the browser, or choose VIEW: low |
 | No sound | Press **start full screen** once; browsers block sound before a click. Then check `M` |

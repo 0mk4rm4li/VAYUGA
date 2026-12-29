@@ -162,7 +162,7 @@ async function openScenario(id) {
   document.getElementById("hint-box").classList.add("hidden");
   document.getElementById("success-overlay").classList.add("hidden");
   hideAllFx();
-  appendTerm(`Loaded scenario: ${current.title}. Type 'help' to see available commands.`, "info");
+  appendTerm(`Loaded scenario: ${current.title}. Type 'help' to see what you can work with.`, "info");
 
   menuView.classList.add("hidden");
   consoleView.classList.remove("hidden");

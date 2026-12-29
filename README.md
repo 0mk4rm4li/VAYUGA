@@ -123,24 +123,18 @@ curl -s http://localhost:5000/rotor -o rotor.py && python3 rotor.py
 
 From another machine, use the server's IP address instead of `localhost`;
 the downloaded client remembers it. `rotor.py` can also run one command
-(`python3 rotor.py gps jam`) or a script (`python3 rotor.py < attack.txt`,
+(`python3 rotor.py status`) or a script (`python3 rotor.py < attack.txt`,
 with `sleep <seconds>` lines).
 
 The screen opens on the **Free World**: a drone on patrol and every attack
 available in any order, with physical consequences.
 
-```
-connect mavlink                    # no authentication
-orbit 60 30                        # fly it yourself
-gps spoof 37.6236 -122.3795        # it steers off course to "correct"
-wifi deauth operator-01            # failsafe: returns home
-firmware push evil --unsigned --backdoor
-backdoor motor_kill 2              # it spins in and crashes
-recover                            # new aircraft
-```
-
-`help` lists every attack, `targets` / `use <target>` puts any guided
-scenario on the big screen, `watch` shows live telemetry.
+You are not told the commands. `help` names the areas you can work with
+(`mavlink`, `gps`, `wifi`, ...), typing an area's name describes what is
+possible there, and `hint` asks a question that points the right way. Working
+out the command is part of the challenge, so the console accepts most sensible
+phrasings. `targets` / `use <target>` puts any guided scenario on the big
+screen, and `watch` shows live telemetry.
 
 Everyone who can reach the server shares this one target, so several
 attackers can work on it together. There is no login: run it on a network
@@ -201,7 +195,8 @@ progress, so every learner gets an isolated, resettable sandbox.
    learning goal is the fix.
 
 The [Walkthrough](docs/WALKTHROUGH.md) covers setup, every challenge, the
-free world and troubleshooting for the big screen and attack terminal.
+free world and troubleshooting for the big screen and attack terminal. **It
+contains every solution**, so instructors may not want to hand it out first.
 
 A full, verified [Solutions Guide](docs/SOLUTIONS.md) is included for
 instructors and for students who get stuck — it contains spoilers for

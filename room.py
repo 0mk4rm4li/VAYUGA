@@ -63,7 +63,7 @@ class Room:
             return []
         with self.lock:
             out = self._run(raw)
-            if raw.split()[0].lower() not in ("help", "status", "targets"):
+            if raw.split()[0].lower() not in ("help", "hint", "status", "targets"):
                 self.feed.append({"id": uuid.uuid4().hex[:8], "user": user, "cmd": raw,
                                   "out": out[0][:140] if out else "", "ts": time.time()})
                 del self.feed[:-12]
@@ -81,7 +81,7 @@ class Room:
             if target != WORLD and target not in scenarios.SCENARIOS:
                 return ["Unknown target. `targets` lists them."]
             self.load(target)
-            brief = "Everything is in scope. Type `help`." if target == WORLD else scenarios.SCENARIOS[target]["objective"]
+            brief = "Everything is in scope. `help` shows what you can work with." if target == WORLD else scenarios.SCENARIOS[target]["objective"]
             return [f"Loaded {target}.", brief]
         if cmd == "reset":
             self.load(self.target)
@@ -103,13 +103,8 @@ class Room:
         return out + (["*** OBJECTIVE COMPLETE ***"] if done else [])
 
     def words(self):
-        """First words and full commands, for tab completion."""
-        with self.lock:
-            if self.target == WORLD:
-                cmds = [c for _, items in freeworld.HELP for c, _ in items]
-            else:
-                cmds = scenarios.SCENARIOS[self.target]["commands"] + ["help", "status", "hint"]
-        return cmds + ["targets", "reset"] + ["use " + t for t in [WORLD, *scenarios.SCENARIOS]]
+        """Tab completion: session commands only, so it cannot give attacks away."""
+        return ["help", "hint", "status", "targets", "reset"] + ["use " + t for t in [WORLD, *scenarios.SCENARIOS]]
 
 
 def _float(text):

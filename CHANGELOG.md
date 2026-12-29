@@ -23,7 +23,14 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 - Sun height, volume and render-quality controls under the flight view.
 - Automatic fallback to the 2D view without WebGL2 or on slow machines.
 
+### Changed
+- `help`, hints, errors and Tab completion no longer reveal attack commands;
+  the console accepts many more phrasings instead.
+- Unknown flight modes are rejected.
+
 ### Fixed
+- The browser no longer receives the WiFi password or an unsniffed token.
+- Non-numeric coordinates no longer cause a server error on the dashboard.
 - Uneven aircraft motion between server updates.
 - Flicker and sparkle during attack effects and camera movement.
 - Heading readout showed a literal `\u00b0` before the first state update.

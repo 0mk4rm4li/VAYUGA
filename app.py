@@ -1,5 +1,8 @@
 import json
 import os
+import shutil
+import subprocess
+import tempfile
 import uuid
 import threading
 
@@ -94,6 +97,34 @@ def start_live():
         print("[live] MAVLink bridge unavailable:", exc)
 
 
+def _make_flag_clip(base_clip, fragment):
+    """Burn the Open Lens flag fragment into the camera feed with ffmpeg, so it
+    can only be read by actually watching/recording the RTSP stream. Returns the
+    new clip path, or None if ffmpeg isn't available (local dev fallback)."""
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg or not fragment:
+        return None
+    font = next((f for f in (
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/TTF/DejaVuSans.ttf") if os.path.exists(f)), None)
+    ff = f"fontfile={font}:" if font else ""
+    draw = (f"drawtext={ff}text='FLAG  {fragment}':x=(w-tw)/2:y=h-46:"
+            "fontcolor=yellow:fontsize=18:box=1:boxcolor=black@0.6")
+    out = os.path.join(tempfile.gettempdir(), "rotor_dronecam_flag.h264")
+    cmd = [ffmpeg, "-y", "-loglevel", "error", "-i", base_clip, "-vf", draw,
+           "-c:v", "libx264", "-profile:v", "baseline", "-pix_fmt", "yuv420p",
+           "-g", "10", "-bsf:v", "h264_mp4toannexb", "-f", "h264", out]
+    try:
+        subprocess.run(cmd, check=True, timeout=120,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if os.path.exists(out) and os.path.getsize(out) > 1000:
+            return out
+    except Exception as exc:
+        print("[live] could not burn the flag into the camera feed:", exc)
+    return None
+
+
 def start_camera_services():
     """Open the real RTSP camera stream and anonymous FTP storage services, so
     real tools (ffplay/ffmpeg, ftp/curl) attack them and earn the camera flags."""
@@ -104,6 +135,17 @@ def start_camera_services():
     base = os.path.dirname(os.path.abspath(__file__))
     clip = os.path.join(base, "range", "dronecam.h264")
     footage = os.path.join(base, "range", "footage")
+    # The Open Lens flag is hidden inside the live feed: burn this run's fragment
+    # into the video so it can only be read by capturing the stream, never from
+    # the dashboard. Falls back to the plain clip (flag shown on the dashboard)
+    # where ffmpeg isn't installed.
+    flag_clip = _make_flag_clip(clip, progress.fragment("camera_rtsp"))
+    if flag_clip:
+        clip = flag_clip
+        progress.set_hidden("camera_rtsp", True)
+        print("[live] Open Lens flag is hidden inside the RTSP feed (not on the dashboard)")
+    else:
+        print("[live] ffmpeg not found: Open Lens flag will show on the dashboard instead")
     try:
         import rtspservice
         RTSP = rtspservice.RtspServer(clip, on_view=lambda: progress.record("camera_rtsp")).start()
@@ -161,13 +203,18 @@ def api_vulnerabilities():
         "found": found,
         "count": len(found),
         "total": len(scenarios.SCENARIOS),
-        "parts": {sid: progress.part(sid) for sid in found},   # flag fragment per solved challenge
+        # flag fragment per solved challenge, EXCEPT hidden ones (read from the feed)
+        "parts": {sid: progress.part(sid) for sid in found if not progress.is_hidden(sid)},
+        "hidden": progress.hidden_ids(),
         "all_solved": progress.all_solved(),
         "unlocked": progress.unlocked(),
         "has_master": progress.master_key() is not None,
     }
     if progress.all_solved():
-        resp["combined_flag"] = progress.combined_flag()       # assembled once every challenge is done
+        # the masked flag never leaks a hidden fragment; the player fills the
+        # blanks in from the video feed and submits the full flag
+        resp["combined_flag"] = progress.masked_combined_flag()
+        resp["has_hidden"] = bool(progress.hidden_ids())
     return jsonify(resp)
 
 
@@ -237,10 +284,13 @@ def api_command(scenario_id):
         out_lines, newly_complete = ["Rejected: that needs plain numbers."], False
     if newly_complete:
         progress.record(scenario_id)
+    hidden = progress.is_hidden(scenario_id)
     return jsonify({
         "output": out_lines,
         "newly_complete": newly_complete,
-        "flag_part": progress.part(scenario_id),
+        # a hidden challenge never reveals its fragment here -- it is in the feed
+        "flag_part": None if hidden else progress.part(scenario_id),
+        "flag_hidden": hidden,
         "state": _public_state(state),
     })
 

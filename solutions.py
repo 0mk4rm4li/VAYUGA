@@ -98,13 +98,15 @@ SOLUTIONS = {
     },
     "camera_rtsp": {
         "title": "Open Lens",
-        "idea": "The payload camera streams over RTSP with no authentication. Point "
-                "any player at the stream to watch the operator's live feed, then "
-                "record it to disk.",
+        "idea": "The payload camera streams over RTSP with no authentication. The "
+                "flag fragment is burned into the video itself, so you must watch "
+                "or record the live feed to read it \u2014 it is never shown on the "
+                "dashboard.",
         "steps": [
             "rtsp scan",
             "rtsp open",
             "rtsp record",
+            "# then open the recording (or watch live) and read the FLAG from the footage",
         ],
     },
     "camera_ftp": {

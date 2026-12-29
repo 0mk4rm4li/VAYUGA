@@ -6,6 +6,13 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Added
+- **Open Lens flag is hidden inside the RTSP video.** This run's flag fragment is
+  burned into the camera feed at startup (ffmpeg `drawtext`), so it can only be
+  read by watching or recording the stream — it is never shown on the dashboard,
+  the console, or the big-screen popup. The dashboard shows that slot blanked out
+  (`██████`) in the assembled flag for the player to fill in from the footage
+  before submitting (`progress.set_hidden` / `masked_combined_flag`). Falls back
+  to showing the fragment on the dashboard where ffmpeg isn't installed.
 - **Two new real-protocol challenges, bringing the range to 10.**
   - *Open Lens* (`camera_rtsp`): the payload camera is a real, unauthenticated
     RTSP/H.264 service on port 8554 (`rtspservice.py`, a minimal pure-Python
@@ -45,6 +52,11 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 - **Adaptive render resolution now runs in every quality tier**, not just
   "auto", so a locked "high" on a big display drops pixels under load instead of
   stuttering and recovers when there is headroom.
+
+### Fixed
+- **Flag submission no longer errors on non-ASCII input.** `progress.try_unlock`
+  compares as bytes, so a submitted flag containing unicode is rejected cleanly
+  instead of raising from `secrets.compare_digest`.
 
 ### Added (earlier this cycle)
 - **Live Range with a real MAVLink endpoint.** The free world now runs behind a

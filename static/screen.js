@@ -36,7 +36,7 @@ async function poll() {
   setTimeout(poll, POLL_MS);
 }
 
-function apply({ state: s, title, events, feed, flag_part, world_flags }) {
+function apply({ state: s, title, events, feed, flag_part, flag_hidden, world_flags }) {
   for (const e of events) {
     if (seenEvents.has(e.id)) continue;
     seenEvents.add(e.id);
@@ -49,7 +49,7 @@ function apply({ state: s, title, events, feed, flag_part, world_flags }) {
   const solved = !!s.complete;
   if (solved && !lastComplete && !winShown) {
     winShown = true;
-    setTimeout(() => { if (winShown) showWin(title, flag_part); }, 1300);   // let the hijack play out
+    setTimeout(() => { if (winShown) showWin(title, flag_part, flag_hidden); }, 1300);   // let the hijack play out
   }
   lastComplete = solved;
 
@@ -194,11 +194,14 @@ $("reset-btn").addEventListener("click", resetTarget);
 
 // ---------------- objective-complete popup ----------------
 
-function showWin(title, frag) {
+function showWin(title, frag, hidden) {
   $("win-detail").textContent =
     `\u201c${title}\u201d \u2014 objective complete. Reset to run it again, or continue and load another target from a terminal.`;
   const fe = $("win-frag");
-  if (frag) {
+  if (hidden) {
+    fe.textContent = "\uD83D\uDCF9 The flag fragment is hidden in the camera feed \u2014 watch or record the RTSP stream to read it.";
+    fe.classList.remove("hidden");
+  } else if (frag) {
     fe.textContent = "";
     fe.append("Flag fragment captured \u2014 ");
     const code = document.createElement("code");

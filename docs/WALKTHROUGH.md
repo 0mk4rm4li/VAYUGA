@@ -326,13 +326,17 @@ rtsp record
    operator sees.
 3. `rtsp record` captures the feed to disk.
 
-**This is a real service.** Instead of the console you can attack it with
-real video tools (watch the feed flash **FLAG CAPTURED** on the big
-screen):
+**The flag is inside the video.** Unlike the other challenges, this
+fragment is **never shown on the dashboard** — it is burned into the camera
+footage. You have to actually watch or record the feed and read the
+`FLAG xxxxxx` text off the picture, then type it into the assembled flag in
+place of the blanked-out `██████`.
+
+**This is a real service.** Attack it with real video tools:
 
 ```bash
-ffplay rtsp://HOST:8554/drone                                       # watch
-ffmpeg -rtsp_transport tcp -i rtsp://HOST:8554/drone -t 10 -c copy loot.mp4   # record
+ffplay rtsp://HOST:8554/drone                                       # watch, read the flag off-screen
+ffmpeg -rtsp_transport tcp -i rtsp://HOST:8554/drone -t 10 -c copy loot.mp4   # record, then open loot.mp4
 ```
 
 **Real-world fix:** require authentication on the camera stream (and put

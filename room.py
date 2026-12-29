@@ -67,7 +67,9 @@ class Room:
                 "events": list(self.events), "feed": list(self.feed),
             }
             if self.target != WORLD and self.state.get("complete"):
-                snap["flag_part"] = progress.part(self.target)
+                # a hidden challenge keeps its fragment in the feed, never here
+                snap["flag_hidden"] = progress.is_hidden(self.target)
+                snap["flag_part"] = None if progress.is_hidden(self.target) else progress.part(self.target)
             if self.target == WORLD:
                 # free-world attacks (typed or via real MAVLink tools) earn the
                 # same challenge flags; tell the big screen which are captured

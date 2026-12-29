@@ -6,6 +6,7 @@ let scenarios = [];
 let current = null;
 let currentState = null;
 let lastFragment = null;       // flag fragment from the most recent solve
+let lastFragmentHidden = false; // true when that fragment is hidden in the feed
 let walkthroughLoaded = false; // only fetch the solutions once
 
 let pollTimer = null;
@@ -140,26 +141,37 @@ function renderCtf(v) {
 
   // one chip per challenge; its fragment shows once that challenge is solved
   const box = document.getElementById("ctf-fragments");
+  const hidden = new Set(v.hidden || []);
   const slots = scenarios.length ? scenarios : v.found.map((id) => ({ id, title: id }));
   box.textContent = "";
   for (const sc of slots) {
-    const got = v.parts && v.parts[sc.id];
+    const isHidden = hidden.has(sc.id);
+    const solved = isHidden ? v.found && v.found.includes(sc.id) : v.parts && v.parts[sc.id];
     const chip = document.createElement("div");
-    chip.className = "frag-chip" + (got ? " got" : "");
+    chip.className = "frag-chip" + (solved ? " got" : "") + (isHidden ? " hidden-frag" : "");
     const name = document.createElement("span");
     name.className = "frag-name";
     name.textContent = sc.title;
     const val = document.createElement("code");
     val.className = "frag-val";
-    val.textContent = got || "\u2022\u2022\u2022\u2022\u2022\u2022";
+    if (isHidden) {
+      // the fragment lives in the camera feed, never on the dashboard
+      val.textContent = "\uD83D\uDCF9 in the feed";
+      val.title = "Watch / record the RTSP stream to read this fragment";
+    } else {
+      val.textContent = (v.parts && v.parts[sc.id]) || "\u2022\u2022\u2022\u2022\u2022\u2022";
+    }
     chip.append(name, val);
     box.appendChild(chip);
   }
 
-  // the full flag appears only once every fragment is in hand
+  // the full flag appears once every challenge is solved; a hidden fragment is
+  // shown blanked out, for the player to fill in from the video feed
   const asm = document.getElementById("ctf-assembled");
   if (v.all_solved && v.combined_flag) {
     document.getElementById("ctf-flag").textContent = v.combined_flag;
+    const note = document.getElementById("ctf-hidden-note");
+    if (note) note.classList.toggle("hidden", !v.has_hidden);
     asm.classList.remove("hidden");
   } else {
     asm.classList.add("hidden");
@@ -399,6 +411,7 @@ termForm.addEventListener("submit", async (e) => {
 
   if (data.newly_complete) {
     lastFragment = data.flag_part || null;
+    lastFragmentHidden = !!data.flag_hidden;
     pollVulnerabilities();
     setTimeout(showSuccess, 1300); // let the hijack visually play out first
   }
@@ -425,7 +438,12 @@ function showSuccess() {
   const d = document.getElementById("success-detail");
   d.textContent =
     "You completed the objective for \u201c" + current.title + "\u201d. Reset to run it again, or head back to the range for another scenario.";
-  if (lastFragment) {
+  if (lastFragmentHidden) {
+    const f = document.createElement("div");
+    f.className = "success-fragment hidden-frag";
+    f.textContent = "\uD83D\uDCF9 The flag fragment is hidden in the camera feed \u2014 watch or record the RTSP stream (rtsp://HOST:8554/drone) to read it.";
+    d.appendChild(f);
+  } else if (lastFragment) {
     const f = document.createElement("div");
     f.className = "success-fragment";
     f.append("Flag fragment captured \u2014 ");

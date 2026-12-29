@@ -162,5 +162,39 @@ class TenFlagCombineTest(unittest.TestCase):
         self.assertTrue(progress.unlocked())
 
 
+class HiddenFragmentTest(unittest.TestCase):
+    """The Open Lens fragment lives in the video, never on the dashboard."""
+
+    def test_hidden_fragment_is_masked_but_still_counts(self):
+        ids = list(scenarios.SCENARIOS)
+        progress.init(ids)
+        for sid in ids:
+            progress.record(sid)
+        progress.set_hidden("camera_rtsp", True)
+
+        self.assertTrue(progress.is_hidden("camera_rtsp"))
+        self.assertIn("camera_rtsp", progress.hidden_ids())
+
+        masked = progress.masked_combined_flag()
+        real = progress.combined_flag()
+        self.assertIn("\u2588" * 6, masked)          # the hidden fragment is blanked
+        self.assertNotIn("\u2588", real)             # the real flag is intact
+        self.assertNotEqual(masked, real)
+
+        # it still counts toward completion, and the real flag still unlocks
+        self.assertTrue(progress.all_solved())
+        ok, via = progress.try_unlock(real)
+        self.assertTrue(ok)
+        self.assertEqual(via, "flag")
+
+        # the masked flag must NOT unlock (it isn't the real one)
+        progress.init(ids)
+        for sid in ids:
+            progress.record(sid)
+        progress.set_hidden("camera_rtsp", True)
+        ok2, _ = progress.try_unlock(progress.masked_combined_flag())
+        self.assertFalse(ok2)
+
+
 if __name__ == "__main__":
     unittest.main()

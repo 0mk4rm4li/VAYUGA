@@ -968,6 +968,8 @@ def _handle_camera_rtsp(state, cmd, args, out):
             state["stream_open"] = True
         state["stream_recorded"] = True
         out.append("Recording the live feed to loot.mp4 \u2014 10 seconds of the operator's camera captured.")
+        out.append("The flag fragment is burned into the footage \u2014 open the recording (or watch the "
+                   "live stream with a real player) to read it.")
         _fx(state, "camera_view")
         if not state["complete"]:
             state["complete"] = True

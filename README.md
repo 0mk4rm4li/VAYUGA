@@ -224,6 +224,10 @@ range to unlock the per-challenge **lab walkthrough** with the solutions.
   live feed with `ffplay`/`ffmpeg`, pull the footage with `ftp`/`curl`, and the
   capture is detected and flagged automatically. Each also has a guided console
   path on the dashboard.
+- **The Open Lens flag is hidden in the video.** For the RTSP challenge, this
+  run's flag fragment is burned into the camera feed, so it can only be read by
+  actually watching or recording the stream — the dashboard shows that slot
+  blanked out (`██████`) for you to fill in from the footage before submitting.
 - **New flag every spin.** Fragments and the combined flag are randomised each
   time the app (or the Docker container) starts, so they can't be memorised or
   shared between runs.

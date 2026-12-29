@@ -2,8 +2,10 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+ARG WITH_SITL=0
+COPY requirements.txt requirements-sitl.txt ./
+RUN pip install --no-cache-dir -r requirements.txt && \
+    if [ "$WITH_SITL" = "1" ]; then pip install --no-cache-dir -r requirements-sitl.txt; fi
 
 COPY . .
 

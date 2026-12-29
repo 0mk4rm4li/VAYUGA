@@ -21,14 +21,39 @@ LOCK = threading.Lock()
 LIVE = mavbridge.LiveDrone()
 ROOM = Room(live=LIVE)
 MAV = None
+BACKEND = "sim"      # "sim" (lite MAVLink over our physics) or "sitl" (real ArduPilot)
+
+
+def _start_sitl():
+    """Swap the free-world backend for a real ArduPilot SITL. Returns the hub."""
+    global BACKEND
+    import sitlbridge
+    mode = os.environ.get("ROTOR_SITL", "").lower()
+    launch = mode in ("1", "launch", "true", "yes")
+    master = "tcp:127.0.0.1:5770" if launch else os.environ["ROTOR_SITL"]
+    hub = sitlbridge.SitlHub(master=master, launch=launch)
+    ROOM.live = hub
+    ROOM.load("world")                 # point the room at the hub's state
+    hub.start()                        # launch/attach SITL and open attacker endpoints
+    BACKEND = "sitl"
+    return hub
 
 
 def start_live():
-    """Open the real MAVLink endpoint unless ROTOR_LIVE=0 or pymavlink is absent."""
+    """Open the real MAVLink endpoint. SITL if ROTOR_SITL is set, else our own."""
     global MAV
     if os.environ.get("ROTOR_LIVE", "1") == "0":
         print("[live] MAVLink bridge disabled by ROTOR_LIVE=0")
         return
+    if os.environ.get("ROTOR_SITL"):
+        try:
+            MAV = _start_sitl()
+            print("[live] real ArduPilot SITL backend on", ", ".join(MAV.endpoints_opened()))
+            return
+        except Exception as exc:
+            print("[live] SITL backend unavailable, using the built-in simulator:", exc)
+            ROOM.live = LIVE
+            ROOM.load("world")
     try:
         MAV = mavbridge.MavServer(LIVE).start()
         print("[live] real MAVLink endpoint on", ", ".join(MAV.endpoints_opened()))
@@ -167,10 +192,12 @@ def api_room_command():
 @app.route("/api/live")
 def api_live():
     # Lets the big screen show the real MAVLink endpoint and whether a GCS is on it.
-    with LIVE.lock:
-        connected = bool(LIVE.state.get("connected"))
+    drone = ROOM.live or LIVE
+    with drone.lock:
+        connected = bool(drone.state.get("connected"))
     return jsonify({
         "enabled": MAV is not None,
+        "backend": BACKEND,
         "endpoints": MAV.endpoints_opened() if MAV else [],
         "gcs_connected": connected,
     })

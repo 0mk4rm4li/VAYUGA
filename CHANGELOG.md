@@ -11,6 +11,11 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
   QGroundControl -- attack the simulated drone over TCP 5760 / UDP 14550. HTTP
   terminals and real tools fly the same aircraft. GPS_INPUT messages act as a
   software GPS-spoofing feed. No radio, no real target.
+- **Optional real ArduPilot SITL backend** (`sitlbridge.py`, `ROTOR_SITL`). The
+  app launches a genuine ArduPilot autopilot and proxies it on the same ports,
+  so real tools fly real flight code -- real arming checks, EKF, failsafes --
+  while the 3D screen mirrors it. Off by default; the simulator needs no extra
+  dependencies.
 - 3D flight view (WebGL2, three.js r188 vendored for offline use):
   - Procedural geometry — aircraft, streamed terrain, forest, launch site.
   - PBR materials with textures synthesised at load time.

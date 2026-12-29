@@ -40,7 +40,10 @@ class Room:
 
     def _tick(self):
         if self.target == WORLD:
-            freeworld.tick(self.state)
+            if self.live:
+                self.live.tick()        # LiveDrone runs physics; a SITL hub is a no-op
+            else:
+                freeworld.tick(self.state)
             self.events = self.state["events"]
             return
         scenarios.tick(self.state)
@@ -94,7 +97,9 @@ class Room:
             self.load(self.target)
             return ["Target reset."]
         if self.target == WORLD:
-            out = freeworld.handle_command(self.state, raw)
+            # LiveDrone.command runs the free-world handler; a SITL hub turns the
+            # command into real MAVLink for the autopilot.
+            out = self.live.command(raw) if self.live else freeworld.handle_command(self.state, raw)
             if cmd == "recover":
                 self.epoch = uuid.uuid4().hex[:8]
             return out

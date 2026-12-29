@@ -220,9 +220,7 @@ class MavServer:
             if heartbeat:
                 last_hb = now
             for ep, link in self.links:
-                if not self._seen.get(ep):
-                    continue
-                try:
+                try:                             # a no-op until a client is connected
                     self._send_telemetry(link, s, heartbeat)
                 except (OSError, ConnectionError):
                     continue

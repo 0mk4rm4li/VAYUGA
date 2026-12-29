@@ -1,0 +1,3 @@
+# Optional: only for the real ArduPilot SITL backend (ROTOR_SITL).
+# Pulls a prebuilt SITL binary at first run. Not needed for the default range.
+dronekit-sitl==3.3.0

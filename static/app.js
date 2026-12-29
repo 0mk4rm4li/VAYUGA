@@ -163,6 +163,12 @@ function renderCtf(v) {
     asm.classList.add("hidden");
   }
 
+  const ms = document.getElementById("master-status");
+  ms.textContent = v.has_master
+    ? "Master key: configured on this server \u2713"
+    : "Master key: not set \u2014 only the earned flag will unlock (set ROTOR_MASTER_KEY in .env, then rebuild).";
+  ms.className = "master-status" + (v.has_master ? " ok" : "");
+
   if (v.unlocked && !walkthroughLoaded) loadWalkthrough();
 }
 

@@ -11,6 +11,30 @@ import scenarios
 import solutions
 from room import Room
 
+def _load_dotenv(name=".env"):
+    """Load KEY=VALUE pairs from a local .env into the environment if present, so
+    `python app.py` behaves like `docker compose` (which reads .env on its own).
+    A real shell variable always wins; within the file the last line wins."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), name)
+    try:
+        pairs = {}
+        with open(path) as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, val = line.split("=", 1)
+                key = key.strip()
+                if key:
+                    pairs[key] = val.strip().strip('"').strip("'")
+        for key, val in pairs.items():
+            os.environ.setdefault(key, val)   # shell env wins; file's last line wins over earlier ones
+    except FileNotFoundError:
+        pass
+
+
+_load_dotenv()
+
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "drone-range-training-secret")
 

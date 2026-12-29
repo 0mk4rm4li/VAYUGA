@@ -203,6 +203,28 @@ def api_live():
     })
 
 
+@app.route("/range")
+def range_index():
+    files = sorted(os.listdir(os.path.join(app.root_path, "range"))) if os.path.isdir(os.path.join(app.root_path, "range")) else []
+    lines = ["Rogue Rotor WiFi range -- real capture, crack it with real tools:", ""]
+    lines += [f"  {request.host_url.rstrip('/')}/range/{f}" for f in files]
+    lines += ["", "e.g.  curl -s URL/range/DroneNet_7301.cap -o hs.cap",
+              "      curl -s URL/range/wordlist.txt -o words.txt",
+              "      aircrack-ng -w words.txt hs.cap"]
+    return Response("\n".join(lines) + "\n", mimetype="text/plain")
+
+
+@app.route("/range/<path:name>")
+def range_file(name):
+    safe = os.path.basename(name)
+    path = os.path.join(app.root_path, "range", safe)
+    if not os.path.isfile(path):
+        return Response("not found\n", status=404, mimetype="text/plain")
+    mime = "text/plain" if safe.endswith(".txt") else "application/vnd.tcpdump.pcap"
+    with open(path, "rb") as f:
+        return Response(f.read(), mimetype=mime)
+
+
 @app.route("/rotor")
 def rotor_client():
     # The terminal client, preset to talk back to the address it came from.

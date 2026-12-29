@@ -16,6 +16,11 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
   so real tools fly real flight code -- real arming checks, EKF, failsafes --
   while the 3D screen mirrors it. Off by default; the simulator needs no extra
   dependencies.
+- **Real WiFi handshake to crack** (`handshake.py`, `range/DroneNet_7301.cap`).
+  A genuine WPA2 4-way handshake you recover with real `aircrack-ng` or hashcat;
+  the passphrase is the live network's own, so cracking the real file unlocks
+  the drone. Built and verified with the standard library -- no faked steps.
+  Served at `/range`.
 - 3D flight view (WebGL2, three.js r188 vendored for offline use):
   - Procedural geometry — aircraft, streamed terrain, forest, launch site.
   - PBR materials with textures synthesised at load time.

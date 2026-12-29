@@ -31,6 +31,7 @@
       <div class="hud-row"><span class="hud-label">GPS</span><span id="s-gps" class="hud-val"></span></div>
       <div class="hud-row"><span class="hud-label">FENCE</span><span id="s-fence" class="hud-val"></span></div>
     </div>
+    <button id="reset-btn" class="btn ghost danger screen-reset">reset scenario</button>
     <div id="hud-banner" class="hud-banner"></div>
     <div id="feed" class="screen-feed" aria-live="polite"></div>
     <canvas id="map" class="screen-map"></canvas>
@@ -39,7 +40,7 @@
 
 <div id="start" class="screen-start">
   <button id="start-btn" class="btn primary" disabled>building 3D scene&hellip;</button>
-  <p><kbd>C</kbd> camera &nbsp; <kbd>F</kbd> full screen &nbsp; <kbd>H</kbd> hide overlay &nbsp; <kbd>M</kbd> mute &nbsp; drag to orbit</p>
+  <p><kbd>C</kbd> camera &nbsp; <kbd>F</kbd> full screen &nbsp; <kbd>H</kbd> hide overlay &nbsp; <kbd>M</kbd> mute &nbsp; <kbd>R</kbd> reset &nbsp; drag to orbit</p>
 </div>
 
 <script src="{{ url_for('static', filename='fx.js') }}"></script>

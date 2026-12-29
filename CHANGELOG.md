@@ -14,6 +14,8 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
   - Particle effects for rotor wash, radio attacks, sparks, fire and smoke.
   - Spatial (HRTF) audio with Doppler, synthesised in the browser.
 - Big screen (`/screen`): full-window live view of one shared target.
+- Reset button and `R` shortcut on the big screen.
+- `docs/WALKTHROUGH.md`: complete guide; its commands are run by the tests.
 - `rotor.py`: attack the shared target from any terminal.
 - Free World: an unscripted target where attacks combine and have physical
   consequences (falls, crashes, failsafes, GPS-driven course errors).

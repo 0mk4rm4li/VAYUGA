@@ -105,7 +105,7 @@ def interactive(server):
         prompt = "\001\033[1;31m\002rotor\001\033[0m\002> "
     while True:
         try:
-            cmd = input(prompt).strip()
+            cmd = input(prompt).split("#")[0].strip()
         except EOFError:
             print()
             return

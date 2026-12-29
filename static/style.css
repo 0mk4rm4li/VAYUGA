@@ -430,6 +430,14 @@ body {
 .screen-page .hud-corner { padding: var(--u); gap: calc(var(--u) * 0.35); }
 .screen-page .hud-row { font-size: var(--u); }
 .screen-page .hud-banner { top: calc(var(--u) * 1.6); font-size: calc(var(--u) * 1.35); padding: 0.5em 1.4em; }
+.screen-reset {
+  position: absolute;
+  left: var(--u);
+  top: calc(var(--u) * 9.6);
+  font-size: calc(var(--u) * 0.85);
+  background: rgba(6,10,18,0.72);
+  pointer-events: auto;
+}
 .screen-feed {
   position: absolute;
   left: var(--u);

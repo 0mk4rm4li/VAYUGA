@@ -1,5 +1,5 @@
-// Big screen: a full-window view of the shared room. It sends no commands;
-// everything it shows was caused from an attack terminal.
+// Big screen: a full-window view of the shared room. Attacks come from the
+// terminals; the only thing this page can do to the target is reset it.
 import { FlightView } from "./flight/index.js";
 
 const $ = (id) => document.getElementById(id);
@@ -157,6 +157,24 @@ function toggleFullscreen() {
   if (document.fullscreenElement) document.exitFullscreen();
   else document.documentElement.requestFullscreen?.().catch(() => {});
 }
+async function resetTarget() {
+  const btn = $("reset-btn");
+  btn.disabled = true;
+  try {
+    const res = await fetch("/api/room/command", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cmd: "reset", user: "screen" }),
+    });
+    if (!res.ok) throw new Error(res.status);
+  } catch (e) {
+    btn.textContent = "reset failed";
+    setTimeout(() => { btn.textContent = "reset scenario"; }, 2500);
+  }
+  btn.disabled = false;
+  btn.blur();   // so Space or Enter cannot trigger it again by accident
+}
+$("reset-btn").addEventListener("click", resetTarget);
+
 function volume() { return muted ? 0 : (prefs.volume || 45) / 100; }
 
 $("start-btn").addEventListener("click", () => {
@@ -165,9 +183,10 @@ $("start-btn").addEventListener("click", () => {
   view.setVolume(volume());
 });
 document.addEventListener("keydown", (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey || !view) return;
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || !view) return;
   const k = e.key.toLowerCase();
   if (k === "f") toggleFullscreen();
+  else if (k === "r") resetTarget();
   else if (k === "h") document.body.classList.toggle("hide-hud");
   else if (k === "m") { muted = !muted; view.setVolume(volume()); }
   else if (k === "c") view.setCamera(CAMERAS[(cam = (cam + 1) % CAMERAS.length)]);

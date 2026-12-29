@@ -114,7 +114,7 @@ Show the drone on a projector and attack it live from any shell.
 
 1. Open **http://localhost:5000/screen** on the big display and press
    **start full screen**. (`C` camera, `H` hide overlay, `M` mute, `F` full
-   screen.)
+   screen, `R` or the on-screen button to reset.)
 2. In Kali, WSL2 or any other terminal with Python 3:
 
 ```bash
@@ -199,6 +199,9 @@ progress, so every learner gets an isolated, resettable sandbox.
    mitigation (MAVLink signing, GPS cross-checks/RAIM, WPA2/3 with strong
    passphrases, signed firmware). The range shows the vulnerability; the
    learning goal is the fix.
+
+The [Walkthrough](docs/WALKTHROUGH.md) covers setup, every challenge, the
+free world and troubleshooting for the big screen and attack terminal.
 
 A full, verified [Solutions Guide](docs/SOLUTIONS.md) is included for
 instructors and for students who get stuck — it contains spoilers for

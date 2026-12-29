@@ -30,11 +30,11 @@ class LiveDrone(unittest.TestCase):
         d = mavbridge.LiveDrone()
         ident = id(d.state)
         d.state["connected"] = True
-        d.command("arm")
-        self.assertTrue(d.state["armed"])
+        d.state["firmware_version"] = "evil"
         d.reset()
-        self.assertFalse(d.state["armed"])
-        self.assertEqual(id(d.state), ident)   # the MAVLink server keeps its reference
+        self.assertFalse(d.state["connected"])          # links dropped
+        self.assertEqual(d.state["firmware_version"], "2.1.0")
+        self.assertEqual(id(d.state), ident)            # the MAVLink server keeps its reference
 
     def test_mode_numbers_round_trip(self):
         self.assertEqual(mavbridge.COPTER_MODE["GUIDED"], 4)

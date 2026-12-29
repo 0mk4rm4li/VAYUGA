@@ -6,6 +6,11 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Added
+- **Live Range with a real MAVLink endpoint.** The free world now runs behind a
+  genuine MAVLink server (`mavbridge.py`), so real tools -- mavproxy, pymavlink,
+  QGroundControl -- attack the simulated drone over TCP 5760 / UDP 14550. HTTP
+  terminals and real tools fly the same aircraft. GPS_INPUT messages act as a
+  software GPS-spoofing feed. No radio, no real target.
 - 3D flight view (WebGL2, three.js r188 vendored for offline use):
   - Procedural geometry — aircraft, streamed terrain, forest, launch site.
   - PBR materials with textures synthesised at load time.

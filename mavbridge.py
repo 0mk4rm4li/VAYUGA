@@ -27,6 +27,7 @@ import threading
 import time
 
 import freeworld
+import progress
 
 try:
     from pymavlink import mavutil
@@ -53,11 +54,21 @@ class LiveDrone:
 
     def command(self, text):
         with self.lock:
-            return freeworld.handle_command(self.state, text)
+            out = freeworld.handle_command(self.state, text)
+            self._award()
+            return out
 
     def tick(self):
         with self.lock:
             freeworld.tick(self.state)
+            self._award()
+
+    def _award(self):
+        # Attacks on the free world -- typed or driven by real MAVLink tools --
+        # earn the same challenge flags. progress.record is idempotent and a
+        # no-op if the shared progress has not been initialised (e.g. standalone).
+        for sid in freeworld.achievements(self.state):
+            progress.record(sid)
 
     def reset(self):
         """Put a fresh aircraft on the pad, keeping the same state object so the
@@ -70,6 +81,7 @@ class LiveDrone:
     def snapshot(self):
         with self.lock:
             freeworld.tick(self.state)
+            self._award()
             return dict(self.state)
 
 

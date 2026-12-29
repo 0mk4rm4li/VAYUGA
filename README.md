@@ -198,6 +198,12 @@ the big screen — reveals one **flag fragment**, and both screens feed a single
 once every fragment is in hand), and submit it in the **flag portal** under the
 range to unlock the per-challenge **lab walkthrough** with the solutions.
 
+- **Earn flags with real tools.** The MAVLink/GPS and WiFi-crack challenges
+  (1\u20134 and 6) can be captured against the **Free World** with real tools from a
+  terminal \u2014 `mavproxy`/`pymavlink` over the live MAVLink endpoint and
+  `aircrack-ng` on the served handshake \u2014 and those real-tool wins award the same
+  flags. The deauth, telemetry-replay and firmware challenges stay module
+  commands (radio and firmware have no safe real equivalent here).
 - **New flag every spin.** Fragments and the combined flag are randomised each
   time the app (or the Docker container) starts, so they can't be memorised or
   shared between runs.

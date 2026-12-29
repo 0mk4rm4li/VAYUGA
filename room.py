@@ -68,6 +68,13 @@ class Room:
             }
             if self.target != WORLD and self.state.get("complete"):
                 snap["flag_part"] = progress.part(self.target)
+            if self.target == WORLD:
+                # free-world attacks (typed or via real MAVLink tools) earn the
+                # same challenge flags; tell the big screen which are captured
+                snap["world_flags"] = [
+                    {"id": sid, "title": scenarios.SCENARIOS[sid]["title"], "part": progress.part(sid)}
+                    for sid in sorted(freeworld.achievements(self.state)) if progress.part(sid)
+                ]
             return snap
 
     def command(self, raw, user):

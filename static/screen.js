@@ -10,7 +10,8 @@ const prefs = Object.assign({ sun: 11, volume: 45, quality: "auto" }, readPrefs(
 
 let view = null, room = null, muted = false, cam = 0, sun = prefs.sun;
 let lastComplete = false, winShown = false;
-const seenEvents = new Set(), seenFeed = new Set();
+const seenEvents = new Set(), seenFeed = new Set(), seenFlags = new Set();
+let flagTimer = null;
 
 function readPrefs() {
   try { return JSON.parse(localStorage.getItem("rr-view")) || {}; } catch (e) { return {}; }
@@ -22,7 +23,7 @@ async function poll() {
   try {
     const next = await (await fetch("/api/room")).json();
     const cut = !room || next.epoch !== room.epoch;
-    if (cut) { if (view) { view.reset(); hideAllFx(); } hideWin(); winShown = false; lastComplete = false; }
+    if (cut) { if (view) { view.reset(); hideAllFx(); } hideWin(); winShown = false; lastComplete = false; seenFlags.clear(); }
     if (!room) {   // joined late: don't replay what already happened
       next.events.forEach((e) => seenEvents.add(e.id));
       next.feed.forEach((f) => seenFeed.add(f.id));
@@ -35,7 +36,7 @@ async function poll() {
   setTimeout(poll, POLL_MS);
 }
 
-function apply({ state: s, title, events, feed, flag_part }) {
+function apply({ state: s, title, events, feed, flag_part, world_flags }) {
   for (const e of events) {
     if (seenEvents.has(e.id)) continue;
     seenEvents.add(e.id);
@@ -51,6 +52,13 @@ function apply({ state: s, title, events, feed, flag_part }) {
     setTimeout(() => { if (winShown) showWin(title, flag_part); }, 1300);   // let the hijack play out
   }
   lastComplete = solved;
+
+  // free-world flag captures (earned by typed or real-MAVLink attacks)
+  for (const f of world_flags || []) {
+    if (seenFlags.has(f.id)) continue;
+    seenFlags.add(f.id);
+    flashFlag(f.title, f.part);
+  }
 
   const wanted = s.sun ?? prefs.sun;
   if (view && wanted !== sun) sunGoal = wanted;
@@ -203,6 +211,20 @@ function showWin(title, frag) {
   $("win-overlay").classList.remove("hidden");
 }
 function hideWin() { $("win-overlay").classList.add("hidden"); }
+
+// Brief "flag captured" toast on the big screen for free-world achievements.
+function flashFlag(title, part) {
+  const el = $("flag-toast");
+  el.textContent = "";
+  el.append("FLAG CAPTURED \u2014 " + title + "  ");
+  const code = document.createElement("code");
+  code.textContent = part;
+  el.append(code);
+  el.classList.remove("hidden");
+  el.classList.add("show");
+  clearTimeout(flagTimer);
+  flagTimer = setTimeout(() => { el.classList.remove("show"); el.classList.add("hidden"); }, 6000);
+}
 $("win-reset").addEventListener("click", () => { hideWin(); winShown = false; resetTarget(); });
 $("win-continue").addEventListener("click", () => { hideWin(); });
 

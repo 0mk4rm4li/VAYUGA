@@ -6,6 +6,16 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Added
+- **Real tools earn the challenge flags.** Attacks on the Free World now award
+  the matching challenge flags, whether typed or driven by real tools over the
+  live MAVLink endpoint: an unauthenticated `mavproxy`/`pymavlink` takeover earns
+  *Open Skies*, a mission upload past the fence earns *Mission Injection*, a
+  `GPS_INPUT` spoof earns *Ghost Location* / *Slow Drift*, and cracking the served
+  handshake with `aircrack-ng` then joining earns *Crack & Connect*
+  (`freeworld.achievements`). The big screen flashes **FLAG CAPTURED** and the
+  dashboard counter ticks up. Deauth, telemetry and firmware stay module
+  commands (no safe real equivalent). The gated walkthrough shows the real-tool
+  method alongside the console solution.
 - **Capture-the-flag progress and a gated walkthrough** (`progress.py`,
   `solutions.py`). Every challenge solved -- from the dashboard *or* the big
   screen -- reveals a flag fragment and counts toward a single shared 0/8 tally.

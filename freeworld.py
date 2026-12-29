@@ -56,6 +56,7 @@ def new_state():
         "connected": False, "rogue_connected": False,
         "gps_n": 0.0, "gps_e": 0.0, "gps_goal": [0.0, 0.0], "gps_rate": 0.0, "gps_jammed": False,
         "ssid": "DroneNet_7301", "auth_type": "wpa2", "clients": ["operator-01"],
+        "deauthed_once": False,
         "handshake_ready": False, "handshake_captured": False,
         "cracked_password": None, "real_password": "flyhigh1",
         "packets": {}, "spoof_active": False, "replayed": None,
@@ -537,6 +538,7 @@ def _wifi(s, args):
             raise CommandError(f"'{rest[0]}' is not connected right now.")
         now = time.time()
         s.update(operator=False, clients=[], failsafe_at=now + 2.5, operator_back_at=now + 12)
+        s["deauthed_once"] = True
         fire(s, "deauth")
         return ["Operator knocked offline. It will try to rejoin in about 12 seconds."]
     if sub == "capture":
@@ -635,6 +637,48 @@ def _recover(s, args):
     s.update(new_state(), sun=sun)
     fire(s, "respawn")
     return ["Fresh aircraft on the pad. Your links were dropped."]
+
+
+# ---------------------------------------------------------------------------
+# Objectives: the free world is normally "every attack, no objective", but the
+# same eight challenge goals can be met here too -- including with real tools
+# over the MAVLink endpoint, since those translate into these very commands.
+# achievements(s) reports which challenge ids the current state satisfies; the
+# caller awards the matching flag fragment (idempotently).
+# ---------------------------------------------------------------------------
+
+def achievements(s):
+    got = set()
+    gap = math.hypot(s["gps_n"], s["gps_e"])              # believed vs real position
+    airborne = s["alt"] > 3 and not s["crashed"]
+    target_dist = math.hypot(s["target"][0], s["target"][1])
+    # 1 Open Skies -- unauthenticated MAVLink takeover, actually flying it
+    if s["connected"] and s["armed"] and s["mode"] == "GUIDED" and airborne:
+        got.add("mavlink_beginner")
+    # 2 Mission Injection -- a waypoint accepted outside the real geofence
+    if s["fence_exempt"] and target_dist > FENCE_M:
+        got.add("mavlink_intermediate")
+    # 3 Ghost Location -- believed position pushed > 50 m from real
+    if gap > 50:
+        got.add("gps_beginner")
+    # 4 Slow Drift -- believed position walked > 100 m
+    if gap > 100:
+        got.add("gps_intermediate")
+    # 5 Open Rogue AP -- the operator was deauthenticated by the attacker
+    if s["deauthed_once"]:
+        got.add("wifi_beginner")
+    # 6 Crack & Connect -- joined the WPA2 network with the recovered passphrase
+    # (connecting already requires the passphrase, whether cracked in-sim or with
+    # real aircrack-ng against the served handshake)
+    if s["rogue_connected"]:
+        got.add("wifi_intermediate")
+    # 7 Replay Blindfold -- showing a safe altitude while really critically low
+    if s["spoof_active"] and s["replayed"] and s["alt"] < 10 and s["replayed"]["alt"] >= 10:
+        got.add("telemetry_beginner")
+    # 8 Unsigned Update Backdoor -- backdoor used to drop the geofence
+    if s["backdoor_installed"] and s["geofence_radius_m"] > 100000:
+        got.add("firmware_intermediate")
+    return got
 
 
 HANDLERS = {

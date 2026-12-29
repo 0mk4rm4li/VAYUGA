@@ -487,6 +487,15 @@ target is simulated, and nothing is transmitted over the air.
 > do not own. Real radios against the real world are illegal and dangerous and
 > are deliberately out of scope.
 
+> **These earn flags.** Pulling off a real-tool attack against the Free World
+> captures the matching challenge flag: an unauthenticated MAVLink takeover
+> earns *Open Skies*, a mission upload past the fence earns *Mission Injection*,
+> a `GPS_INPUT` spoof earns *Ghost Location* / *Slow Drift*, and cracking the
+> handshake then joining earns *Crack & Connect*. Watch the big screen flash
+> **FLAG CAPTURED** and the dashboard's `x/8` tick up. The deauth, telemetry and
+> firmware challenges stay module commands (radio/firmware have no safe real
+> equivalent here).
+
 ### 6.1 Fly it with MAVProxy / pymavlink / QGroundControl
 
 The drone speaks MAVLink on **TCP 5760** and **UDP 14550** with no

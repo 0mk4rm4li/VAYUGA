@@ -225,6 +225,15 @@ async function loadWalkthrough() {
       pre.className = "wt-steps";
       pre.textContent = s.steps.join("\n");
       card.append(t, idea, pre);
+      if (s.real) {
+        const rl = document.createElement("div");
+        rl.className = "wt-real-label";
+        rl.textContent = "Real tools (against the Free World):";
+        const rp = document.createElement("pre");
+        rp.className = "wt-steps wt-real";
+        rp.textContent = s.real.join("\n");
+        card.append(rl, rp);
+      }
       box.appendChild(card);
     }
     box.classList.remove("hidden");

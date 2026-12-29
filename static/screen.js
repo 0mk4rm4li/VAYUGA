@@ -4,6 +4,7 @@ import { FlightView } from "./flight/index.js";
 
 const $ = (id) => document.getElementById(id);
 const POLL_MS = 100;
+const FEED_MS = 7000;   // how long a command stays on screen
 const CAMERAS = ["chase", "wide", "ground"];
 const prefs = Object.assign({ sun: 11, volume: 45, quality: "auto" }, readPrefs());
 
@@ -14,8 +15,6 @@ function readPrefs() {
   try { return JSON.parse(localStorage.getItem("rr-view")) || {}; } catch (e) { return {}; }
 }
 
-$("join-cmd").textContent = `curl -s ${location.origin}/rotor -o rotor.py && python3 rotor.py`;
-
 // ---------------- room polling ----------------
 
 async function poll() {
@@ -23,7 +22,10 @@ async function poll() {
     const next = await (await fetch("/api/room")).json();
     const cut = !room || next.epoch !== room.epoch;
     if (cut && view) { view.reset(); hideAllFx(); }
-    if (!room) next.events.forEach((e) => seenEvents.add(e.id));   // joined late: no replay
+    if (!room) {   // joined late: don't replay what already happened
+      next.events.forEach((e) => seenEvents.add(e.id));
+      next.feed.forEach((f) => seenFeed.add(f.id));
+    }
     room = next;
     apply(next);
   } catch (e) {
@@ -66,6 +68,8 @@ function apply({ state: s, title, events, feed }) {
     out.textContent = f.out;
     item.append(span("feed-user", f.user + " $ "), span("feed-cmd", f.cmd), out);
     $("feed").append(item);
+    setTimeout(() => item.classList.add("leaving"), FEED_MS);
+    setTimeout(() => item.remove(), FEED_MS + 600);
     while ($("feed").children.length > 5) $("feed").firstChild.remove();
   }
   drawMap(s);

@@ -9,6 +9,7 @@ const CAMERAS = ["chase", "wide", "ground"];
 const prefs = Object.assign({ sun: 11, volume: 45, quality: "auto" }, readPrefs());
 
 let view = null, room = null, muted = false, cam = 0, sun = prefs.sun;
+let lastComplete = false, winShown = false;
 const seenEvents = new Set(), seenFeed = new Set();
 
 function readPrefs() {
@@ -21,7 +22,7 @@ async function poll() {
   try {
     const next = await (await fetch("/api/room")).json();
     const cut = !room || next.epoch !== room.epoch;
-    if (cut && view) { view.reset(); hideAllFx(); }
+    if (cut) { if (view) { view.reset(); hideAllFx(); } hideWin(); winShown = false; lastComplete = false; }
     if (!room) {   // joined late: don't replay what already happened
       next.events.forEach((e) => seenEvents.add(e.id));
       next.feed.forEach((f) => seenFeed.add(f.id));
@@ -42,6 +43,14 @@ function apply({ state: s, title, events, feed }) {
     playFx(e.type);
   }
   setLayer("fx-freeze", !!s.spoof_active);
+
+  // guided-scenario objective met -> celebrate, then offer reset / continue
+  const solved = !!s.complete;
+  if (solved && !lastComplete && !winShown) {
+    winShown = true;
+    setTimeout(() => { if (winShown) showWin(title); }, 1300);   // let the hijack play out
+  }
+  lastComplete = solved;
 
   const wanted = s.sun ?? prefs.sun;
   if (view && wanted !== sun) sunGoal = wanted;
@@ -174,6 +183,17 @@ async function resetTarget() {
   btn.blur();   // so Space or Enter cannot trigger it again by accident
 }
 $("reset-btn").addEventListener("click", resetTarget);
+
+// ---------------- objective-complete popup ----------------
+
+function showWin(title) {
+  $("win-detail").textContent =
+    `\u201c${title}\u201d \u2014 objective complete. Reset to run it again, or continue and load another target from a terminal.`;
+  $("win-overlay").classList.remove("hidden");
+}
+function hideWin() { $("win-overlay").classList.add("hidden"); }
+$("win-reset").addEventListener("click", () => { hideWin(); winShown = false; resetTarget(); });
+$("win-continue").addEventListener("click", () => { hideWin(); });
 
 function volume() { return muted ? 0 : (prefs.volume || 45) / 100; }
 

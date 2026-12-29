@@ -146,6 +146,11 @@ export class FlightView {
     this.quality = "auto";
     this.level = "medium";
     this.perf = { sum: 0, n: 0, slow: 0, settled: false };
+    // adaptive internal resolution, applied on top of the quality tier so even
+    // a locked tier (e.g. "high" on a 4K wall) drops pixels instead of lagging
+    this.scaleSteps = [1, 0.85, 0.72, 0.6, 0.5];
+    this.scaleIdx = 0;
+    this.renderScale = 1;
     this.setSun(11);
     this.reset();
     this.bindOrbit();
@@ -510,7 +515,7 @@ export class FlightView {
     const q = QUALITY[this.level], el = this.canvas.parentElement;
     const cw = Math.max(1, el.clientWidth), ch = Math.max(1, el.clientHeight);
     // cap total pixels so a 4K wall does not cost four times a laptop panel
-    const ratio = Math.min(window.devicePixelRatio || 1, q.dpr, Math.sqrt(q.maxPx / (cw * ch)));
+    const ratio = Math.min(window.devicePixelRatio || 1, q.dpr, Math.sqrt(q.maxPx / (cw * ch))) * this.renderScale;
     const w = Math.max(2, Math.round(cw * ratio)), h = Math.max(2, Math.round(ch * ratio)), key = `${w}x${h}:${this.level}`;
     if (this.size === key) return;
     this.size = key;
@@ -601,7 +606,7 @@ export class FlightView {
   measure() {
     const now = performance.now(), ms = now - (this.lastNow || now);
     this.lastNow = now;
-    if (this.quality !== "auto" || ms <= 0 || ms > 2000) return;
+    if (ms <= 0 || ms > 2000) return;
     const p = this.perf;
     p.sum += ms;
     if (++p.n < 45 && p.sum < 2500) return;
@@ -609,9 +614,19 @@ export class FlightView {
     p.sum = p.n = 0;
     if (!p.warm) { p.warm = true; return; }    // ignore shader warm-up
     const order = ["low", "medium", "high"], i = order.indexOf(this.level);
-    if (avg > 30 && i > 0) { this.level = order[i - 1]; p.settled = true; }
-    else if (avg < 18 && i < 2 && !p.settled) this.level = order[i + 1];
-    else if (avg > 90 && i === 0) p.slow++;
+    // 1) in auto, pick the quality tier first (acts alone for this window)
+    if (this.quality === "auto") {
+      if (avg > 30 && i > 0) { this.level = order[i - 1]; p.settled = true; this.size = null; return; }
+      if (avg < 18 && i < 2 && !p.settled) { this.level = order[i + 1]; this.size = null; return; }
+    }
+    // 2) in every mode (including a locked tier) scale internal resolution so a
+    //    4K wall or a weak GPU drops pixels instead of stuttering
+    const was = this.scaleIdx;
+    if (avg > 30 && this.scaleIdx < this.scaleSteps.length - 1) this.scaleIdx++;
+    else if (avg < 16 && this.scaleIdx > 0) this.scaleIdx--;
+    if (this.scaleIdx !== was) { this.renderScale = this.scaleSteps[this.scaleIdx]; this.size = null; }
+    // only declare defeat when the lowest tier at the lowest resolution lags
+    if (avg > 90 && this.level === "low" && this.scaleIdx === this.scaleSteps.length - 1) p.slow++;
     else p.slow = 0;
     this.tooSlow = p.slow >= 2;
   }

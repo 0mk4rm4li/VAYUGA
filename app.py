@@ -47,6 +47,8 @@ LOCK = threading.Lock()
 LIVE = mavbridge.LiveDrone()
 ROOM = Room(live=LIVE)
 MAV = None
+RTSP = None          # real RTSP payload-camera service (challenge 9)
+FTP = None           # real anonymous FTP storage service (challenge 10)
 BACKEND = "sim"      # "sim" (lite MAVLink over our physics) or "sitl" (real ArduPilot)
 
 # One shared progress tally + fresh random flag fragments for this run. Both the
@@ -90,6 +92,30 @@ def start_live():
         print("[live] real MAVLink endpoint on", ", ".join(MAV.endpoints_opened()))
     except Exception as exc:
         print("[live] MAVLink bridge unavailable:", exc)
+
+
+def start_camera_services():
+    """Open the real RTSP camera stream and anonymous FTP storage services, so
+    real tools (ffplay/ffmpeg, ftp/curl) attack them and earn the camera flags."""
+    global RTSP, FTP
+    if os.environ.get("ROTOR_LIVE", "1") == "0":
+        print("[live] camera/storage services disabled by ROTOR_LIVE=0")
+        return
+    base = os.path.dirname(os.path.abspath(__file__))
+    clip = os.path.join(base, "range", "dronecam.h264")
+    footage = os.path.join(base, "range", "footage")
+    try:
+        import rtspservice
+        RTSP = rtspservice.RtspServer(clip, on_view=lambda: progress.record("camera_rtsp")).start()
+        print("[live] RTSP payload camera on rtsp://0.0.0.0:8554/drone")
+    except Exception as exc:
+        print("[live] RTSP camera unavailable:", exc)
+    try:
+        import ftpservice
+        FTP = ftpservice.FtpServer(footage, on_download=lambda: progress.record("camera_ftp")).start()
+        print("[live] anonymous FTP storage on ftp://0.0.0.0:2121")
+    except Exception as exc:
+        print("[live] FTP storage unavailable:", exc)
 
 
 def get_session_id():
@@ -302,4 +328,5 @@ def _public_state(state):
 
 if __name__ == "__main__":
     start_live()
+    start_camera_services()
     app.run(host="0.0.0.0", port=5000, debug=False, threaded=True)

@@ -135,6 +135,8 @@ pollVulnerabilities();
 
 function renderCtf(v) {
   document.getElementById("ctf-count").textContent = v.count;
+  const totalEl = document.getElementById("ctf-total");
+  if (totalEl) totalEl.textContent = v.total;
 
   // one chip per challenge; its fragment shows once that challenge is solved
   const box = document.getElementById("ctf-fragments");
@@ -193,7 +195,7 @@ document.getElementById("flag-form").addEventListener("submit", async (e) => {
       input.value = "";
       loadWalkthrough();
     } else {
-      msg.textContent = "Not accepted. Solve all 8 and submit the assembled flag, or enter your master key.";
+      msg.textContent = "Not accepted. Solve every challenge and submit the assembled flag, or enter your master key.";
       msg.className = "flag-msg err";
     }
   } catch (err) {

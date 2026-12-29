@@ -17,7 +17,7 @@ class Walkthrough(unittest.TestCase):
     def test_every_block_works_as_written(self):
         with open(os.path.join(ROOT, "docs", "WALKTHROUGH.md"), encoding="utf-8") as f:
             blocks = BLOCK.findall(f.read())
-        self.assertEqual(len(blocks), 15)
+        self.assertEqual(len(blocks), 17)
         for expect, body in blocks:
             with self.subTest(body.split("\n")[0], expect=expect):
                 self.run_block(expect, body)

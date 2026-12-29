@@ -10,6 +10,6 @@ RUN pip install --no-cache-dir -r requirements.txt && \
 COPY . .
 
 ENV PYTHONUNBUFFERED=1
-EXPOSE 5000 5760 14550/udp
+EXPOSE 5000 5760 14550/udp 8554 2121 60000-60020
 
 CMD ["python", "app.py"]

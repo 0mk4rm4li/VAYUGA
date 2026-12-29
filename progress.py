@@ -1,4 +1,4 @@
-"""Shared lab progress: which of the 8 challenges are solved, the per-challenge
+"""Shared lab progress: which of the challenges are solved, the per-challenge
 flag fragments, the one combined flag the player submits, and the walkthrough
 unlock.
 
@@ -70,7 +70,7 @@ def master_key():
 
 
 def try_unlock(submitted):
-    """Unlock the walkthrough with the combined flag (once all 8 are solved) or
+    """Unlock the walkthrough with the combined flag (once all are solved) or
     the private master key. Returns (ok, via) with via 'master', 'flag' or ''."""
     global _unlocked
     submitted = (submitted or "").strip()

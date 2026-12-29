@@ -59,9 +59,10 @@ attack console side by side:
 
 ## Features
 
-- **8 scenarios, 4 attack categories, 2 difficulty tracks each:**
+- **10 scenarios across 7 attack categories:**
   MAVLink exploitation, GPS spoofing, WiFi link takeover, telemetry
-  replay, and firmware tampering.
+  replay, firmware tampering, an unauthenticated **RTSP camera stream**,
+  and an anonymous **FTP storage** share.
 - **A real-time flight simulation, not a static diagram.** The aircraft
   flies continuously — heading, speed, altitude, and battery all evolve
   live — independent of whether you're actively typing a command.
@@ -79,7 +80,7 @@ attack console side by side:
 - **A tactical top-down radar map** with a flight trail and the same
   real-vs-believed position markers, for precise geofence/position
   reading.
-- **A "Vulnerabilities Found" scoreboard** tracked across all 8 scenarios.
+- **A "Vulnerabilities Found" scoreboard** tracked across all 10 scenarios.
 - **Progressive hints**, not full solutions — and a one-click reset per
   scenario.
 - **One container, one command.** No accounts, no cloud dependency, fully
@@ -172,6 +173,18 @@ curl -s http://HOST:5000/range/wordlist.txt -o words.txt
 aircrack-ng -w words.txt hs.cap
 ```
 
+- **Real RTSP camera (port 8554).** The payload camera is a genuine RTSP/H.264
+  stream with no authentication — watch it in any player and record it to disk.
+- **Real anonymous FTP (port 2121).** The drone's onboard storage is a real FTP
+  service with anonymous login left on — list and pull the recorded footage.
+  Both of these are detected server-side, so the capture earns its flag.
+
+```bash
+ffplay rtsp://HOST:8554/drone                                      # watch the live feed
+ffmpeg -rtsp_transport tcp -i rtsp://HOST:8554/drone -t 10 -c copy loot.mp4
+curl ftp://HOST:2121/flight_2024-11-03.mp4 -o footage.mp4          # anonymous FTP
+```
+
 What the range will **not** do is transmit: no over-the-air deauth, no GPS
 radio spoofing, nothing that touches a network or device you don't own. The
 tools are real; the target is a simulation. See the
@@ -186,6 +199,8 @@ tools are real; the target is a simulation. See the
 | **WiFi Link Takeover** | Open Rogue AP — deauth + connect to an open network | Crack & Connect — deauth, handshake capture, dictionary crack |
 | **Telemetry Replay** | Replay Blindfold — mask a real, ongoing altitude loss | *(reserved for a future intermediate scenario — PRs welcome)* |
 | **Firmware Tampering** | *(reserved)* | Unsigned Update Backdoor — flash unsigned firmware, bypass the geofence |
+| **Camera Stream (RTSP)** | Open Lens — watch & record the unauthenticated RTSP payload feed | — |
+| **Onboard Storage (FTP)** | Loose Footage — anonymous FTP, download the recorded footage | — |
 
 Each scenario ships with a briefing, an explicit objective, progressive
 hints, and its own win condition — no guessing what "success" means.
@@ -194,7 +209,7 @@ hints, and its own win condition — no guessing what "success" means.
 
 Solving a challenge — from the dashboard console **or** from a terminal against
 the big screen — reveals one **flag fragment**, and both screens feed a single
-`0/8` tally. Collect all eight, assemble the full flag (shown on the dashboard
+`0/10` tally. Collect all ten, assemble the full flag (shown on the dashboard
 once every fragment is in hand), and submit it in the **flag portal** under the
 range to unlock the per-challenge **lab walkthrough** with the solutions.
 
@@ -204,12 +219,17 @@ range to unlock the per-challenge **lab walkthrough** with the solutions.
   `aircrack-ng` on the served handshake \u2014 and those real-tool wins award the same
   flags. The deauth, telemetry-replay and firmware challenges stay module
   commands (radio and firmware have no safe real equivalent here).
+- **Two fully real-protocol challenges.** The **RTSP camera** (port 8554) and
+  **anonymous FTP** storage (port 2121) are real services: watch and record the
+  live feed with `ffplay`/`ffmpeg`, pull the footage with `ftp`/`curl`, and the
+  capture is detected and flagged automatically. Each also has a guided console
+  path on the dashboard.
 - **New flag every spin.** Fragments and the combined flag are randomised each
   time the app (or the Docker container) starts, so they can't be memorised or
   shared between runs.
 - **Private master key.** Set `ROTOR_MASTER_KEY` in a local, git-ignored `.env`
   (copy `.env.example`) to keep a permanent way into the walkthrough without
-  finishing all eight. It is read from the environment and never committed — if
+  finishing all ten. It is read from the environment and never committed — if
   it is unset, only the earned flag unlocks the solutions.
 
 ## How it works

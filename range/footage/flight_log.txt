@@ -1,0 +1,6 @@
+ROGUE ROTOR UAV - onboard flight log
+boot: firmware 2.1.0
+camera: RTSP payload stream started on :8554/drone
+storage: anonymous FTP enabled on :2121 (footage + logs)
+operator: field-tech-04
+note: remember to disable anonymous FTP before the next sortie

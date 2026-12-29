@@ -9,6 +9,9 @@ services:
       - "5000:5000"      # web dashboard + big screen
       - "5760:5760"      # real MAVLink over TCP (mavproxy --master=tcp:HOST:5760)
       - "14550:14550/udp"  # real MAVLink over UDP (QGroundControl, mavproxy udpout)
+      - "8554:8554"      # real RTSP payload camera (ffplay rtsp://HOST:8554/drone)
+      - "2121:2121"      # real anonymous FTP storage (ftp HOST 2121 / curl ftp://)
+      - "60000-60020:60000-60020"  # FTP passive data ports
     environment:
       - SECRET_KEY=change-this-for-multi-user-classrooms
       - ROTOR_LIVE=1     # set to 0 to turn the real MAVLink endpoint off

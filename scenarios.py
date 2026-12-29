@@ -238,6 +238,51 @@ SCENARIOS = {
             "flight": "send it to a coordinate",
         },
     },
+    "camera_rtsp": {
+        "title": "Open Lens",
+        "category": "rtsp",
+        "category_label": "Camera Stream (RTSP)",
+        "difficulty": "beginner",
+        "briefing": (
+            "The aircraft's payload camera streams live over RTSP, and the feed "
+            "has no authentication at all. Anyone who can reach the port can "
+            "watch what the operator sees \u2014 and quietly record it. The stream "
+            "is a real RTSP/H.264 service on port 8554, so real video tools work "
+            "against it directly."
+        ),
+        "objective": "Pull the unauthenticated live RTSP video stream off the drone and record it.",
+        "hints": [
+            "Start with recon: what camera service is exposed, on which port, and does it ask for a login?",
+            "RTSP is just a control protocol for video. Point a player at the stream URL and watch.",
+            "Watching is not enough \u2014 capture it. Record the live feed to a file.",
+            "With real tools:  ffplay rtsp://HOST:8554/drone  to watch, then  ffmpeg -rtsp_transport tcp -i rtsp://HOST:8554/drone -t 10 -c copy loot.mp4  to record.",
+        ],
+        "areas": {
+            "rtsp": "scan for the camera service, open the live stream, record the footage",
+        },
+    },
+    "camera_ftp": {
+        "title": "Loose Footage",
+        "category": "ftp",
+        "category_label": "Onboard Storage (FTP)",
+        "difficulty": "beginner",
+        "briefing": (
+            "The drone keeps recorded footage and flight logs on onboard storage, "
+            "and that storage is shared over FTP with anonymous login left enabled. "
+            "No password is needed to list the files and download them. It is a "
+            "real FTP service on port 2121, so real FTP clients work against it."
+        ),
+        "objective": "Log in anonymously to the drone's FTP storage and download the recorded footage.",
+        "hints": [
+            "Recon first: what file service is exposed, on which port, and does it allow anonymous access?",
+            "Anonymous FTP means you log in with the user 'anonymous' and no real password.",
+            "List what is stored, then pull the recorded footage down.",
+            "With real tools:  curl ftp://HOST:2121/flight_2024-11-03.mp4 -o loot.mp4  (or an `ftp` client, user anonymous).",
+        ],
+        "areas": {
+            "ftp": "scan for the storage service, log in anonymously, list and download the footage",
+        },
+    },
 }
 
 
@@ -320,6 +365,22 @@ def new_state(scenario_id):
             "firmware_version": "2.1.0",
             "signature_required": False,
             "backdoor_installed": False,
+        })
+    elif scenario_id == "camera_rtsp":
+        base.update({
+            "rtsp_port": 8554,
+            "rtsp_path": "/drone",
+            "camera_auth": False,
+            "stream_open": False,
+            "stream_recorded": False,
+        })
+    elif scenario_id == "camera_ftp":
+        base.update({
+            "ftp_port": 2121,
+            "anon_enabled": True,
+            "ftp_authed": False,
+            "footage_files": ["flight_2024-11-03.mp4", "flight_log.txt"],
+            "footage_downloaded": False,
         })
 
     return base
@@ -438,6 +499,8 @@ def handle_command(state, raw_cmd):
         "wifi_intermediate": _handle_wifi_intermediate,
         "telemetry_beginner": _handle_telemetry_beginner,
         "firmware_intermediate": _handle_firmware_intermediate,
+        "camera_rtsp": _handle_camera_rtsp,
+        "camera_ftp": _handle_camera_ftp,
     }
     handler = dispatch.get(scenario_id)
     if handler is None:
@@ -878,3 +941,78 @@ def _handle_firmware_intermediate(state, cmd, args, out):
             _log(state, "Geofence bypassed using a backdoor added via unsigned firmware.", "success")
         return
     out.append(f"Unrecognized command: {cmd}. `help` shows what you can work with.")
+
+
+# --- camera_rtsp -----------------------------------------------------------
+
+def _handle_camera_rtsp(state, cmd, args, out):
+    if cmd != "rtsp":
+        out.append(f"Unrecognized command: {cmd}. `help` shows what you can work with.")
+        return
+    sub = args[0].lower() if args else ""
+    port, path = state["rtsp_port"], state["rtsp_path"]
+    if sub in ("scan", ""):
+        out.append(f"RTSP service found on port {port}, stream {path} (H.264).")
+        out.append("Authentication: NONE. The operator's live payload feed is open to anyone.")
+        out.append(f"Stream URL: rtsp://<host>:{port}{path}")
+        _fx(state, "recon")
+        return
+    if sub in ("open", "watch", "connect", "view"):
+        state["stream_open"] = True
+        out.append("Connected to the RTSP stream. Receiving live H.264 from the payload camera.")
+        out.append("You can now see exactly what the operator sees. Recording is the next step.")
+        _fx(state, "camera_view")
+        return
+    if sub in ("record", "capture", "save"):
+        if not state["stream_open"]:
+            state["stream_open"] = True
+        state["stream_recorded"] = True
+        out.append("Recording the live feed to loot.mp4 \u2014 10 seconds of the operator's camera captured.")
+        _fx(state, "camera_view")
+        if not state["complete"]:
+            state["complete"] = True
+            _log(state, "Unauthenticated RTSP payload camera watched and recorded by an attacker.", "success")
+        return
+    out.append("rtsp: try `rtsp scan`, `rtsp open`, or `rtsp record`.")
+
+
+# --- camera_ftp ------------------------------------------------------------
+
+def _handle_camera_ftp(state, cmd, args, out):
+    if cmd != "ftp":
+        out.append(f"Unrecognized command: {cmd}. `help` shows what you can work with.")
+        return
+    sub = args[0].lower() if args else ""
+    port = state["ftp_port"]
+    if sub in ("scan", ""):
+        out.append(f"FTP service found on port {port}.")
+        out.append("Anonymous login: PERMITTED. Onboard storage holds recorded footage and logs.")
+        _fx(state, "recon")
+        return
+    if sub in ("login", "connect", "auth"):
+        state["ftp_authed"] = True
+        out.append("230 Logged in as anonymous. No password required.")
+        _fx(state, "recon")
+        return
+    if sub in ("list", "ls", "dir"):
+        if not state["ftp_authed"]:
+            out.append("530 Not logged in. Log in anonymously first.")
+            return
+        out.append("Stored files:")
+        for f in state["footage_files"]:
+            out.append(f"  {f}")
+        return
+    if sub in ("get", "download", "retrieve", "fetch"):
+        if not state["ftp_authed"]:
+            out.append("530 Not logged in. Log in anonymously first.")
+            return
+        name = args[1] if len(args) > 1 else "flight_2024-11-03.mp4"
+        out.append(f"Downloading {name} \u2014 recorded flight footage pulled off the drone's storage.")
+        _fx(state, "camera_view")
+        if name.lower().endswith(".mp4") or len(args) <= 1:
+            state["footage_downloaded"] = True
+            if not state["complete"]:
+                state["complete"] = True
+                _log(state, "Recorded footage exfiltrated over anonymous FTP from onboard storage.", "success")
+        return
+    out.append("ftp: try `ftp scan`, `ftp login`, `ftp list`, or `ftp get <file>`.")

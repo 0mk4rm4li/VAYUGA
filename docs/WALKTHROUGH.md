@@ -1,6 +1,6 @@
 # Rogue Rotor Walkthrough
 
-A complete guide: setup, the big screen, the attack terminal, all 8
+A complete guide: setup, the big screen, the attack terminal, all 10
 challenges, the free world, attacking with real tools, and fixes for common
 problems.
 
@@ -13,7 +13,7 @@ real drone, and real tools such as `aircrack-ng` have no effect on it.
 - [1. Start the app](#1-start-the-app)
 - [2. The big screen](#2-the-big-screen)
 - [3. The attack terminal](#3-the-attack-terminal)
-- [4. The 8 challenges](#4-the-8-challenges)
+- [4. The 10 challenges](#4-the-10-challenges)
 - [5. The free world](#5-the-free-world)
 - [6. Attacking with real tools](#6-attacking-with-real-tools)
 - [7. Running a class or demo](#7-running-a-class-or-demo)
@@ -32,7 +32,7 @@ docker compose up --build
 
 | Address | What it is |
 |---|---|
-| http://localhost:5000 | Dashboard: the 8 challenges with a built-in console |
+| http://localhost:5000 | Dashboard: the 10 challenges with a built-in console |
 | http://localhost:5000/screen | Big screen: one shared drone, attacked from terminals |
 
 There are two ways to play, and they keep separate state:
@@ -105,7 +105,7 @@ east-west, so change only the third or fourth decimal. Changing `37` to
 
 ---
 
-## 4. The 8 challenges
+## 4. The 10 challenges
 
 | # | Name | Load with | Level |
 |---|---|---|---|
@@ -117,6 +117,8 @@ east-west, so change only the third or fourth decimal. Changing `37` to
 | 6 | Crack & Connect | `use wifi_intermediate` | intermediate |
 | 7 | Replay Blindfold | `use telemetry_beginner` | beginner |
 | 8 | Unsigned Update Backdoor | `use firmware_intermediate` | intermediate |
+| 9 | Open Lens | `use camera_rtsp` | beginner |
+| 10 | Loose Footage | `use camera_ftp` | beginner |
 
 The terminal prints `*** OBJECTIVE COMPLETE ***` when you solve one.
 
@@ -307,6 +309,68 @@ protection.
 
 ---
 
+### Challenge 9: Open Lens
+
+**Goal:** watch and record the drone's live camera feed, which streams
+over RTSP with no authentication.
+
+```rotor
+use camera_rtsp
+rtsp scan
+rtsp open
+rtsp record
+```
+
+1. `rtsp scan` finds the RTSP payload stream on port 8554 with no auth.
+2. `rtsp open` connects to the live H.264 feed — you now see what the
+   operator sees.
+3. `rtsp record` captures the feed to disk.
+
+**This is a real service.** Instead of the console you can attack it with
+real video tools (watch the feed flash **FLAG CAPTURED** on the big
+screen):
+
+```bash
+ffplay rtsp://HOST:8554/drone                                       # watch
+ffmpeg -rtsp_transport tcp -i rtsp://HOST:8554/drone -t 10 -c copy loot.mp4   # record
+```
+
+**Real-world fix:** require authentication on the camera stream (and put
+it on an encrypted link); never expose an open RTSP endpoint.
+
+---
+
+### Challenge 10: Loose Footage
+
+**Goal:** log in to the drone's onboard storage, which runs FTP with
+anonymous access, and download the recorded footage.
+
+```rotor
+use camera_ftp
+ftp scan
+ftp login
+ftp list
+ftp get flight_2024-11-03.mp4
+```
+
+1. `ftp scan` finds the FTP service on port 2121 with anonymous login on.
+2. `ftp login` logs in as `anonymous` with no password.
+3. `ftp list` shows the stored footage and logs.
+4. `ftp get` pulls the recorded footage off the drone.
+
+**This is a real service.** Instead of the console you can attack it with
+a real FTP client:
+
+```bash
+curl ftp://HOST:2121/flight_2024-11-03.mp4 -o loot.mp4      # anonymous download
+# or:  ftp HOST 2121   (user: anonymous, no password)  ->  ls  ->  get flight_2024-11-03.mp4
+```
+
+**Real-world fix:** disable anonymous FTP; require authentication and use
+an encrypted transfer (SFTP/FTPS) for stored footage.
+
+---
+
 ## 5. The free world
 
 One drone on patrol, every attack available, no fixed goal. Attacks combine
@@ -492,7 +556,7 @@ target is simulated, and nothing is transmitted over the air.
 > earns *Open Skies*, a mission upload past the fence earns *Mission Injection*,
 > a `GPS_INPUT` spoof earns *Ghost Location* / *Slow Drift*, and cracking the
 > handshake then joining earns *Crack & Connect*. Watch the big screen flash
-> **FLAG CAPTURED** and the dashboard's `x/8` tick up. The deauth, telemetry and
+> **FLAG CAPTURED** and the dashboard's `x/10` tick up. The deauth, telemetry and
 > firmware challenges stay module commands (radio/firmware have no safe real
 > equivalent here).
 
@@ -591,6 +655,42 @@ it without the web app.
 
 The non-MAVLink attacks (WiFi, firmware, telemetry replay) stay in the default
 range; SITL mode is specifically the MAVLink/flight autopilot.
+
+### 6.5 Watch and record the RTSP camera
+
+The payload camera is a real RTSP/H.264 service on **port 8554** with no
+authentication — that is the whole vulnerability. Watch it in any player, and
+record it exactly as you would exfiltrate a real drone's feed:
+
+```bash
+ffplay rtsp://HOST:8554/drone                                       # watch live
+vlc rtsp://HOST:8554/drone                                          # or VLC
+ffmpeg -rtsp_transport tcp -i rtsp://HOST:8554/drone -t 10 -c copy loot.mp4   # record
+```
+
+The moment a player starts the stream, the *Open Lens* flag is captured.
+
+**Real-world fix:** authenticate the camera stream and carry it over an
+encrypted link; never expose an open RTSP endpoint.
+
+### 6.6 Pull footage over anonymous FTP
+
+The drone's onboard storage is a real FTP service on **port 2121** with
+anonymous login left enabled. List and download the recorded footage with any
+FTP client:
+
+```bash
+curl ftp://HOST:2121/flight_2024-11-03.mp4 -o loot.mp4              # anonymous download
+# or interactively:
+ftp HOST 2121        # user: anonymous  (no password)  ->  ls  ->  get flight_2024-11-03.mp4
+```
+
+Downloading the footage captures the *Loose Footage* flag. (Behind a bridged
+Docker network, set `ROTOR_FTP_MASQUERADE` to the host's address so passive
+transfers point at a reachable IP.)
+
+**Real-world fix:** disable anonymous FTP; require authentication and use
+SFTP/FTPS for stored footage.
 
 ## 7. Running a class or demo
 

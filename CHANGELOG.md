@@ -6,6 +6,19 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Added
+- **Two new real-protocol challenges, bringing the range to 10.**
+  - *Open Lens* (`camera_rtsp`): the payload camera is a real, unauthenticated
+    RTSP/H.264 service on port 8554 (`rtspservice.py`, a minimal pure-Python
+    RTSP server streaming a committed clip over interleaved RTP). Watch it with
+    `ffplay` and record it with `ffmpeg`; the viewer is detected and the flag
+    awarded. A guided `rtsp scan/open/record` console path solves it too.
+  - *Loose Footage* (`camera_ftp`): onboard storage is a real anonymous FTP
+    service on port 2121 (`ftpservice.py`, `pyftpdlib`) serving recorded footage
+    and logs. Pull it with `ftp`/`curl`; the download is detected and flagged.
+    A guided `ftp scan/login/list/get` console path solves it too.
+  - The capture-the-flag tally now scales to 10; all ten fragments combine into
+    the submit-to-unlock flag. No radio or real optics are involved — the camera
+    is a pre-rendered clip and the files are committed range assets.
 - **Real tools earn the challenge flags.** Attacks on the Free World now award
   the matching challenge flags, whether typed or driven by real tools over the
   live MAVLink endpoint: an unauthenticated `mavproxy`/`pymavlink` takeover earns
@@ -18,12 +31,12 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
   method alongside the console solution.
 - **Capture-the-flag progress and a gated walkthrough** (`progress.py`,
   `solutions.py`). Every challenge solved -- from the dashboard *or* the big
-  screen -- reveals a flag fragment and counts toward a single shared 0/8 tally.
-  Collect all eight, assemble the flag, and submit it in the dashboard's flag
+  screen -- reveals a flag fragment and counts toward a single shared tally.
+  Collect them all, assemble the flag, and submit it in the dashboard's flag
   portal to unlock the per-challenge lab solutions. Fragments and the combined
   flag are randomised on every container start. A private master key
   (`ROTOR_MASTER_KEY`, kept in a git-ignored `.env`, never committed) unlocks the
-  walkthrough without finishing all eight. The big-screen objective-complete
+  walkthrough without finishing them all. The big-screen objective-complete
   popup shows the captured fragment too.
 
 ### Changed

@@ -24,6 +24,10 @@ AREAS = {
     "firmware": ("the software running on board",
                  "check what is installed, or push an image of your own -- clean or with a backdoor"),
     "backdoor": ("whatever your own firmware added", None),
+    "rtsp": ("the payload camera's live video stream",
+             "scan for it, open the live stream, record the footage"),
+    "ftp": ("the onboard storage share",
+            "scan for it, log in anonymously, list and download the footage"),
 }
 
 FOOTER = ["", "Type an area's name to see what is possible there.",
@@ -81,6 +85,13 @@ _PHRASES = {
     "backdoor kill motor": "backdoor motor_kill", "kill motor": "backdoor motor_kill",
     "backdoor battery drain": "backdoor battery_drain", "backdoor drain battery": "backdoor battery_drain",
     "drain battery": "backdoor battery_drain", "sun": "env sun",
+    "scan camera": "rtsp scan", "camera scan": "rtsp scan", "scan rtsp": "rtsp scan",
+    "watch": "rtsp open", "watch stream": "rtsp open", "open stream": "rtsp open",
+    "watch camera": "rtsp open", "view stream": "rtsp open", "rtsp watch": "rtsp open",
+    "record": "rtsp record", "record stream": "rtsp record", "record footage": "rtsp record",
+    "scan ftp": "ftp scan", "anonymous login": "ftp login", "ftp anonymous": "ftp login",
+    "ftp ls": "ftp list", "ftp dir": "ftp list", "download footage": "ftp get",
+    "get footage": "ftp get", "download": "ftp get",
 }
 # Identity entries stop a shorter rule from rewriting a form that is already right.
 for _form in ("capture packet", "replay packet", "wifi capture handshake", "mission inject"):
@@ -103,7 +114,7 @@ def normalise(words):
             break
     else:
         words = [low[0]] + words[1:]
-        if len(words) > 1 and low[0] in ("connect", "wifi", "gps", "mission", "firmware", "backdoor", "mavlink", "env"):
+        if len(words) > 1 and low[0] in ("connect", "wifi", "gps", "mission", "firmware", "backdoor", "mavlink", "env", "rtsp", "ftp"):
             words[1] = low[1]
 
     head = words[:2]

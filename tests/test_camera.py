@@ -1,0 +1,133 @@
+"""Challenges 9 (RTSP live-feed capture) and 10 (anonymous FTP footage theft):
+the console paths, the real RTSP/FTP services, and the 10-flag combine."""
+
+import ftplib
+import os
+import socket
+import threading
+import time
+import unittest
+
+import ftpservice
+import progress
+import rtspservice
+import scenarios
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CLIP = os.path.join(HERE, "range", "dronecam.h264")
+FOOTAGE = os.path.join(HERE, "range", "footage")
+
+
+def free_port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    p = s.getsockname()[1]
+    s.close()
+    return p
+
+
+class ConsolePathTest(unittest.TestCase):
+    def test_rtsp_console_solve(self):
+        st = scenarios.new_state("camera_rtsp")
+        for c in ["rtsp scan", "rtsp open"]:
+            _, done = scenarios.handle_command(st, c)
+            self.assertFalse(done)
+        _, done = scenarios.handle_command(st, "rtsp record")
+        self.assertTrue(done)
+        self.assertTrue(st["complete"])
+
+    def test_ftp_console_solve(self):
+        st = scenarios.new_state("camera_ftp")
+        scenarios.handle_command(st, "ftp scan")
+        scenarios.handle_command(st, "ftp login")
+        out, _ = scenarios.handle_command(st, "ftp list")
+        self.assertTrue(any("flight_2024-11-03.mp4" in l for l in out))
+        _, done = scenarios.handle_command(st, "ftp get flight_2024-11-03.mp4")
+        self.assertTrue(done)
+
+    def test_ftp_requires_login(self):
+        st = scenarios.new_state("camera_ftp")
+        out, done = scenarios.handle_command(st, "ftp get flight_2024-11-03.mp4")
+        self.assertFalse(done)
+        self.assertTrue(any("530" in l for l in out))
+
+
+class RtspServiceTest(unittest.TestCase):
+    """Drive the real RTSP server with a tiny pure-Python client (no ffmpeg)."""
+
+    def test_handshake_streams_and_fires_callback(self):
+        viewed = {"n": 0}
+        port = free_port()
+        srv = rtspservice.RtspServer(CLIP, host="127.0.0.1", port=port,
+                                     on_view=lambda: viewed.__setitem__("n", viewed["n"] + 1))
+        srv.start()
+        time.sleep(0.3)
+
+        c = socket.create_connection(("127.0.0.1", port), timeout=5)
+        base = f"rtsp://127.0.0.1:{port}/drone"
+
+        def req(method, cseq, extra=""):
+            c.sendall(f"{method} {base} RTSP/1.0\r\nCSeq: {cseq}\r\n{extra}\r\n".encode())
+            return c.recv(4096).decode(errors="replace")
+
+        self.assertIn("200 OK", req("OPTIONS", 1))
+        describe = req("DESCRIBE", 2)
+        self.assertIn("m=video", describe)
+        self.assertIn("H264/90000", describe)
+        self.assertIn("200 OK", req("SETUP", 3,
+                      "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n"))
+        self.assertIn("200 OK", req("PLAY", 4, "Session: 13371337\r\n"))
+
+        # read some interleaved RTP ($ channel len ...) to prove it streams
+        c.settimeout(3)
+        got = b""
+        while len(got) < 64:
+            got += c.recv(4096)
+        self.assertEqual(got[:1], b"$")          # RTSP interleaved framing marker
+        c.close()
+        self.assertEqual(viewed["n"], 1)         # the viewer was recorded exactly once
+
+
+class FtpServiceTest(unittest.TestCase):
+    """Drive the real FTP server with stdlib ftplib (no external client)."""
+
+    def test_anonymous_download_fires_callback(self):
+        got = {"n": 0}
+        port = free_port()
+        srv = ftpservice.FtpServer(FOOTAGE, host="127.0.0.1", port=port,
+                                   on_download=lambda: got.__setitem__("n", got["n"] + 1))
+        srv.start()
+        time.sleep(0.3)
+        try:
+            ftp = ftplib.FTP()
+            ftp.connect("127.0.0.1", port, timeout=5)
+            ftp.login()                          # anonymous
+            names = ftp.nlst()
+            self.assertIn("flight_2024-11-03.mp4", names)
+            buf = bytearray()
+            ftp.retrbinary("RETR flight_2024-11-03.mp4", buf.extend)
+            ftp.quit()
+            self.assertGreater(len(buf), 1000)
+            self.assertEqual(got["n"], 1)
+        finally:
+            srv.stop()
+
+
+class TenFlagCombineTest(unittest.TestCase):
+    def test_all_ten_flags_combine_and_unlock(self):
+        ids = list(scenarios.SCENARIOS)
+        self.assertEqual(len(ids), 10)
+        progress.init(ids)
+        for sid in ids:
+            progress.record(sid)
+        self.assertTrue(progress.all_solved())
+        flag = progress.combined_flag()
+        self.assertEqual(flag.count("-"), 9)     # 10 fragments joined by 9 dashes
+        ok, via = progress.try_unlock(flag)
+        self.assertTrue(ok)
+        self.assertEqual(via, "flag")
+        self.assertTrue(progress.unlocked())
+
+
+if __name__ == "__main__":
+    unittest.main()

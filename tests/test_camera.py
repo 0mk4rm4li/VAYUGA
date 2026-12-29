@@ -87,6 +87,39 @@ class RtspServiceTest(unittest.TestCase):
         c.close()
         self.assertEqual(viewed["n"], 1)         # the viewer was recorded exactly once
 
+    def test_udp_transport_is_honoured(self):
+        """ffplay/VLC default to UDP: SETUP must echo UDP and RTP must arrive."""
+        port = free_port()
+        srv = rtspservice.RtspServer(CLIP, host="127.0.0.1", port=port)
+        srv.start()
+        time.sleep(0.3)
+
+        udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        udp.bind(("127.0.0.1", 0))
+        udp.settimeout(3)
+        client_rtp = udp.getsockname()[1]
+
+        c = socket.create_connection(("127.0.0.1", port), timeout=5)
+        base = f"rtsp://127.0.0.1:{port}/drone"
+
+        def req(method, cseq, extra=""):
+            c.sendall(f"{method} {base} RTSP/1.0\r\nCSeq: {cseq}\r\n{extra}\r\n".encode())
+            return c.recv(4096).decode(errors="replace")
+
+        req("OPTIONS", 1)
+        req("DESCRIBE", 2)
+        setup = req("SETUP", 3,
+                    f"Transport: RTP/AVP;unicast;client_port={client_rtp}-{client_rtp + 1}\r\n")
+        self.assertIn("RTP/AVP;unicast", setup)      # not forced to TCP
+        self.assertIn("server_port=", setup)
+        req("PLAY", 4, "Session: 13371337\r\n")
+
+        pkt = udp.recv(2048)                         # a real RTP packet over UDP
+        self.assertEqual(pkt[0] & 0xc0, 0x80)        # RTP version 2
+        self.assertEqual(pkt[1] & 0x7f, 96)          # dynamic H.264 payload type
+        udp.close()
+        c.close()
+
 
 class FtpServiceTest(unittest.TestCase):
     """Drive the real FTP server with stdlib ftplib (no external client)."""

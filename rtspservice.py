@@ -114,16 +114,20 @@ class RtspServer:
                                       f"Content-Type: application/sdp\r\n"
                                       f"Content-Length: {len(body)}\r\n\r\n{body}").encode())
                     elif method == "SETUP":
+                        transport = next((l.split(":", 1)[1].strip()
+                                          for l in lines if l.lower().startswith("transport")), "")
+                        reply = sess.setup(transport)   # honour UDP or TCP as asked
                         conn.sendall(self._ok(cseq,
-                            "Session: 13371337\r\n"
-                            "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n"))
+                            f"Session: 13371337\r\nTransport: {reply}\r\n"))
                     elif method == "PLAY":
                         conn.sendall(self._ok(cseq,
                             "Session: 13371337\r\nRange: npt=0.000-\r\n"))
                         if not playing:
                             playing = True
                             self._on_play()
-                            sess.run()          # blocks until the viewer leaves
+                            conn.settimeout(None)   # the control link just idles while streaming
+                            threading.Thread(target=sess.run, daemon=True,
+                                             name="rtsp-stream").start()
                     elif method == "TEARDOWN":
                         conn.sendall(self._ok(cseq, ""))
                         return
@@ -132,6 +136,7 @@ class RtspServer:
         except OSError:
             pass
         finally:
+            sess.close()
             conn.close()
 
     @staticmethod
@@ -148,7 +153,7 @@ class RtspServer:
 
 
 class _Stream:
-    """RTP packetiser for one playing client."""
+    """RTP packetiser for one playing client (UDP or TCP interleaved)."""
 
     def __init__(self, conn, server):
         self.conn = conn
@@ -157,13 +162,56 @@ class _Stream:
         self.ts = 0
         self.ssrc = 0x5CFFB0DE
         self.step = CLOCK // server.fps
+        self.mode = "tcp"            # "tcp" interleaved, or "udp"
+        self.channel = 0
+        self.udp = None
+        self.dest = None
+        self._stop = False
+
+    def setup(self, transport):
+        """Configure delivery from the client's Transport header, and return the
+        Transport line to echo back -- always matching what the client asked for
+        (ffplay/VLC default to UDP; ffmpeg -rtsp_transport tcp asks for TCP)."""
+        low = transport.replace(" ", "").lower()
+        if "interleaved" in low or "/tcp" in low:
+            self.mode = "tcp"
+            m = re.search(r"interleaved=(\d+)-(\d+)", low)
+            if m:
+                self.channel = int(m.group(1))
+                ch = f"{m.group(1)}-{m.group(2)}"
+            else:
+                ch = "0-1"
+            return f"RTP/AVP/TCP;unicast;interleaved={ch}"
+        # UDP: aim RTP at the client's RTP port from a fresh server socket
+        m = re.search(r"client_port=(\d+)-(\d+)", low)
+        client_rtp = int(m.group(1)) if m else 5004
+        self.mode = "udp"
+        self.udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.udp.bind(("0.0.0.0", 0))
+        self.dest = (self.conn.getpeername()[0], client_rtp)
+        server_rtp = self.udp.getsockname()[1]
+        return (f"RTP/AVP;unicast;client_port={client_rtp}-{client_rtp + 1};"
+                f"server_port={server_rtp}-{server_rtp + 1};ssrc={self.ssrc:08x}")
+
+    def close(self):
+        self._stop = True
+        if self.udp:
+            try:
+                self.udp.close()
+            except OSError:
+                pass
+
+    def _send(self, rtp):
+        if self.mode == "udp":
+            self.udp.sendto(rtp, self.dest)
+        else:
+            self.conn.sendall(bytes([0x24, self.channel]) + struct.pack("!H", len(rtp)) + rtp)
 
     def _rtp(self, payload, marker):
         self.seq = (self.seq + 1) & 0xffff
         hdr = struct.pack("!BBHII", 0x80, (marker << 7) | PAYLOAD_TYPE,
                           self.seq, self.ts, self.ssrc)
-        pkt = hdr + payload
-        self.conn.sendall(b"$\x00" + struct.pack("!H", len(pkt)) + pkt)
+        self._send(hdr + payload)
 
     def _nal(self, nal, marker):
         if len(nal) <= MTU:
@@ -182,15 +230,20 @@ class _Stream:
 
     def run(self):
         delay = 1.0 / self.server.fps
-        while True:
-            for nal in self.server.nals:
-                t = nal[0] & 0x1f
-                if t in (7, 8, 6):          # SPS/PPS/SEI: part of the next access unit
-                    self._nal(nal, 0)
-                    continue
-                self._nal(nal, 1)           # VCL NAL ends the access unit
-                self.ts += self.step
-                time.sleep(delay)
+        try:
+            while not self._stop:
+                for nal in self.server.nals:
+                    if self._stop:
+                        return
+                    t = nal[0] & 0x1f
+                    if t in (7, 8, 6):      # SPS/PPS/SEI: part of the next access unit
+                        self._nal(nal, 0)
+                        continue
+                    self._nal(nal, 1)       # VCL NAL ends the access unit
+                    self.ts += self.step
+                    time.sleep(delay)
+        except OSError:
+            pass                            # client went away mid-send
 
 
 if __name__ == "__main__":

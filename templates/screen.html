@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rogue Rotor :: Big Screen</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<script type="importmap">
+{ "imports": { "three": "{{ url_for('static', filename='vendor/three/three.module.js') }}" } }
+</script>
+</head>
+<body class="screen-page">
+
+<div class="flight-wrap is-3d">
+  <canvas id="flight-gl"></canvas>
+  <div id="fx-static" class="fx-layer fx-static"></div>
+  <div id="fx-alarm" class="fx-layer fx-alarm"></div>
+  <div id="fx-freeze" class="fx-layer fx-freeze"></div>
+
+  <div class="hud-overlay">
+    <div class="hud-corner hud-top-left">
+      <div class="hud-row"><span class="hud-label">TARGET</span><span id="s-title" class="hud-val"></span></div>
+      <div class="hud-row"><span class="hud-label">MODE</span><span id="s-mode" class="hud-val"></span></div>
+      <div class="hud-row"><span class="hud-label">OPERATOR</span><span id="s-operator" class="hud-val"></span></div>
+      <div class="hud-row"><span class="hud-label">ATTACKER</span><span id="s-attacker" class="hud-val"></span></div>
+    </div>
+    <div class="hud-corner hud-top-right">
+      <div class="hud-row"><span class="hud-label">ALT</span><span id="s-alt" class="hud-val"></span></div>
+      <div class="hud-row"><span class="hud-label">SPD</span><span id="s-speed" class="hud-val"></span></div>
+      <div class="hud-row"><span class="hud-label">BATT</span><span id="s-batt" class="hud-val"></span></div>
+      <div class="hud-row"><span class="hud-label">GPS</span><span id="s-gps" class="hud-val"></span></div>
+      <div class="hud-row"><span class="hud-label">FENCE</span><span id="s-fence" class="hud-val"></span></div>
+    </div>
+    <div id="hud-banner" class="hud-banner"></div>
+    <div id="feed" class="screen-feed" aria-live="polite"></div>
+    <div id="join" class="screen-join">Attack from any terminal:<br><code id="join-cmd"></code></div>
+    <canvas id="map" class="screen-map"></canvas>
+  </div>
+</div>
+
+<div id="start" class="screen-start">
+  <button id="start-btn" class="btn primary" disabled>building 3D scene&hellip;</button>
+  <p><kbd>C</kbd> camera &nbsp; <kbd>F</kbd> full screen &nbsp; <kbd>H</kbd> hide overlay &nbsp; <kbd>M</kbd> mute &nbsp; drag to orbit</p>
+</div>
+
+<script src="{{ url_for('static', filename='fx.js') }}"></script>
+<script src="{{ url_for('static', filename='screen.js') }}" type="module"></script>
+</body>
+</html>

@@ -1,10 +1,12 @@
+import json
 import os
 import uuid
 import threading
 
-from flask import Flask, jsonify, request, render_template, session
+from flask import Flask, Response, jsonify, request, render_template, session
 
 import scenarios
+from room import Room
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "drone-range-training-secret")
@@ -12,6 +14,9 @@ app.secret_key = os.environ.get("SECRET_KEY", "drone-range-training-secret")
 # session_id -> { scenario_id -> state dict }
 STORE = {}
 LOCK = threading.Lock()
+
+# one shared target for the big screen and every attack terminal
+ROOM = Room()
 
 
 def get_session_id():
@@ -112,6 +117,43 @@ def api_command(scenario_id):
     })
 
 
+# ---------------------------------------------------------------------------
+# Big screen + attack terminals (shared room)
+# ---------------------------------------------------------------------------
+
+@app.route("/screen")
+def screen():
+    return render_template("screen.html")
+
+
+@app.route("/api/room")
+def api_room():
+    return jsonify(ROOM.snapshot())
+
+
+@app.route("/api/room/commands")
+def api_room_commands():
+    return jsonify(ROOM.words())
+
+
+@app.route("/api/room/command", methods=["POST"])
+def api_room_command():
+    # JSON only: a cross-site form post cannot send it without a CORS preflight
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"error": "expected a JSON body"}), 400
+    return jsonify({"output": ROOM.command(str(body.get("cmd", "")), str(body.get("user", "")))})
+
+
+@app.route("/rotor")
+def rotor_client():
+    # The terminal client, preset to talk back to the address it came from.
+    with open(os.path.join(app.root_path, "rotor.py"), encoding="utf-8") as f:
+        source = f.read()
+    source = source.replace('"http://localhost:5000"', json.dumps(request.host_url.rstrip("/")), 1)
+    return Response(source, mimetype="text/x-python")
+
+
 def _public_state(state):
     # Strip internal-only bookkeeping fields before sending to the client.
     hide = {"log"}
@@ -119,4 +161,4 @@ def _public_state(state):
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=False)
+    app.run(host="0.0.0.0", port=5000, debug=False, threaded=True)

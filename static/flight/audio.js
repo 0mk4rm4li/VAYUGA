@@ -151,6 +151,10 @@ export class FlightAudio {
       case "disarmed": [784, 523].forEach((f, i) => this.tone(drone, f, 0.14, 0.3, i * 0.14, "square", 2.5)); break;
       case "hijack_flight": this.tone(attacker, 220, 0.5, 0.7, 0, "sawtooth", 6, 880); this.tone(drone, 90, 0.6, 0.7, 0.35, "sawtooth", 3, 45); break;
       case "gps_spoof": this.tone(ghost || drone, 1400, 0.6, 0.6, 0, "sine", 8, 180); this.hiss(drone, 0.5, 0.5, 3000, 600, 0, 3); break;
+      case "motor_fail": this.hiss(drone, 0.35, 1.2, 4000, 900, 0, 4); this.tone(drone, 700, 0.9, 0.5, 0.05, "sawtooth", 4, 70); break;
+      case "gps_jam": this.hiss(attacker, 1.6, 0.8, 1800, 900, 0, 7); break;
+      case "failsafe": case "low_battery": case "fence_breach":
+        for (let i = 0; i < 3; i++) this.tone(drone, 620, 0.14, 0.4, i * 0.24, "square", 3); break;
       case "gps_alarm": for (let i = 0; i < 4; i++) this.tone(drone, i % 2 ? 740 : 990, 0.2, 0.5, i * 0.24, "square", 3); break;
       case "deauth": this.hiss(attacker, 0.9, 1, 5200, 700, 0, 7); this.tone(drone, 480, 0.35, 0.5, 0.15, "square", 3, 110); break;
       case "rogue_link": [330, 311, 466].forEach((f, i) => this.tone(attacker, f, 0.22, 0.6, i * 0.14, "sawtooth", 6)); break;

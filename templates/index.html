@@ -32,6 +32,14 @@
        or touches real drone hardware &mdash; it's a safe range for practicing the logic behind real attacks.</p>
   </section>
 
+  <div class="world-card">
+    <div>
+      <h2>Free World</h2>
+      <p>One drone, every attack, no script. Show it on a big screen and attack it live from any terminal.</p>
+    </div>
+    <button id="world-btn" class="btn primary">open big screen</button>
+  </div>
+
   <div class="track-labels">
     <span class="track-chip beginner">beginner track</span>
     <span class="track-chip intermediate">intermediate track</span>
@@ -48,6 +56,7 @@
       <span id="cv-badge" class="badge"></span>
     </div>
     <div class="console-actions">
+      <button id="cast-btn" class="btn ghost">big screen</button>
       <button id="hint-btn" class="btn ghost">hint</button>
       <button id="reset-btn" class="btn ghost danger">reset scenario</button>
     </div>
@@ -84,12 +93,12 @@
           <div class="hud-corner hud-bottom-right">
             <div class="hud-row"><span class="hud-label">FENCE</span><span id="hud-fence" class="hud-val">150m</span></div>
           </div>
-          <div id="hud-banner" class="hud-banner hidden"></div>
+          <div id="hud-banner" class="hud-banner"></div>
         </div>
 
-        <div id="fx-static" class="fx-layer fx-static hidden"></div>
-        <div id="fx-alarm" class="fx-layer fx-alarm hidden"></div>
-        <div id="fx-freeze" class="fx-layer fx-freeze hidden"></div>
+        <div id="fx-static" class="fx-layer fx-static"></div>
+        <div id="fx-alarm" class="fx-layer fx-alarm"></div>
+        <div id="fx-freeze" class="fx-layer fx-freeze"></div>
       </div>
       <div class="view-controls">
         <label class="view-control">SUN
@@ -146,6 +155,7 @@
   </div>
 </main>
 
+<script src="{{ url_for('static', filename='fx.js') }}"></script>
 <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>

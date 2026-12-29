@@ -9,9 +9,9 @@ import { Particles, KIND } from "./particles.js";
 import { FlightAudio } from "./audio.js";
 
 const QUALITY = {
-  low: { dpr: 0.7, clouds: 0.34, steps: 18, msaa: 0, shadow: 1024 },
-  medium: { dpr: 1, clouds: 0.42, steps: 32, msaa: 2, shadow: 2048 },
-  high: { dpr: 2, clouds: 0.5, steps: 56, msaa: 4, shadow: 2048 },
+  low: { dpr: 0.7, maxPx: 0.6e6, clouds: 0.34, steps: 18, msaa: 0, shadow: 1024 },
+  medium: { dpr: 1, maxPx: 1.5e6, clouds: 0.42, steps: 32, msaa: 2, shadow: 2048 },
+  high: { dpr: 2, maxPx: 3.2e6, clouds: 0.5, steps: 56, msaa: 4, shadow: 2048 },
 };
 const SUN_AZIMUTH = 318;
 const { damp, clamp, lerp, smoothstep } = THREE.MathUtils;
@@ -69,23 +69,21 @@ void main() {
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { float k = exp(-float(x * x + y * y) * 0.6); c += k * texture2D(uTex, vUv + vec2(x, y) * uPx).rgb; w += k; }
   gl_FragColor = vec4(texture2D(uBase, vUv).rgb + c / w * 0.85, 1.0);
 }`;
-const GRADE = `varying vec2 vUv; uniform sampler2D uTex, uBloom; uniform float uExposure, uTime, uGlitch;
+const GRADE = `varying vec2 vUv; uniform sampler2D uTex, uBloom; uniform float uExposure, uGlitch;
 vec3 aces(vec3 v) {   // Hill's fit of the ACES RRT + ODT
   v = mat3(0.59719, 0.076, 0.0284, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * v;
   v = (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + 0.238081);
   return clamp(mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * v, 0.0, 1.0);
 }
-float n(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + uTime * 7.0) * 43758.5453); }
+float n(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 void main() {
   vec2 uv = vUv;
-  float band = step(0.8, n(vec2(floor(uv.y * 38.0), 1.0))) * uGlitch;
-  uv.x += band * (n(vec2(floor(uv.y * 38.0), 2.0)) - 0.5) * 0.09;
-  vec2 ca = (uv - 0.5) * (0.0012 + uGlitch * 0.012);
+  vec2 ca = (uv - 0.5) * (0.0008 + uGlitch * 0.009);
   vec3 c = vec3(texture2D(uTex, uv + ca).r, texture2D(uTex, uv).g, texture2D(uTex, uv - ca).b) + texture2D(uBloom, uv).rgb * 0.11;
   c = aces(c * uExposure * 1.5);
   c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
   c *= 1.0 - 0.32 * pow(length(vUv - 0.5) * 1.35, 2.6);
-  gl_FragColor = vec4(c + (n(gl_FragCoord.xy) - 0.5) * (0.012 + uGlitch * 0.12), 1.0);
+  gl_FragColor = vec4(c + (n(gl_FragCoord.xy) - 0.5) * (1.0 / 255.0), 1.0);
 }`;
 
 const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -127,12 +125,10 @@ export class FlightView {
       }),
       down: fullscreenMaterial(DOWN, { uTex: { value: null }, uPx: { value: new THREE.Vector2() }, uKnee: { value: 0 } }),
       up: fullscreenMaterial(UP, { uTex: { value: null }, uBase: { value: null }, uPx: { value: new THREE.Vector2() } }),
-      grade: fullscreenMaterial(GRADE, { uTex: { value: null }, uBloom: { value: null }, uExposure: { value: 1 }, uTime: { value: 0 }, uGlitch: { value: 0 } }),
+      grade: fullscreenMaterial(GRADE, { uTex: { value: null }, uBloom: { value: null }, uExposure: { value: 1 }, uGlitch: { value: 0 } }),
     };
 
     this.pos = new THREE.Vector3();
-    this.from = new THREE.Vector3();
-    this.to = new THREE.Vector3();
     this.vel = new THREE.Vector3();
     this.camVel = new THREE.Vector3();
     this.lastCam = new THREE.Vector3();
@@ -142,7 +138,9 @@ export class FlightView {
     this.statusColor = new THREE.Color();
     this.orbit = { yaw: 0, pitch: 0, hold: 0 };
     this.time = 0;
-    this.glitch = 0;
+    this.glitch = this.glitchShown = 0;
+    this.cameraMode = "chase";
+    this.pending = [];
     this.audio = null;
     this.volume = 0;
     this.quality = "auto";
@@ -222,7 +220,12 @@ export class FlightView {
   // ---- state ingestion ---------------------------------------------------
   reset() {
     this.state = null;
-    this.snap = true;
+    this.samples = [];
+    this.pending = [];
+    this.renderT = null;
+    this.pollGap = 0.22;
+    this.tumble = 0;
+    this.ghostShow = 0;
     this.rpm = 0; this.yaw = 0; this.camYaw = 0; this.yawRate = 0;
     this.pitch = 0; this.roll = 0; this.ground = 0; this.crashT = 0; this.shake = 0;
     this.hijacked = false; this.wasCrashed = false;
@@ -235,27 +238,63 @@ export class FlightView {
     return out.set((lon - home[1]) * 111320 * Math.cos((home[0] * Math.PI) / 180), 0, -(lat - home[0]) * 111320);
   }
 
+  // The server is polled a few times a second. Samples are buffered with their
+  // server timestamps and played back slightly late, so motion is interpolated
+  // between two known points and never waits for (or jumps to) the next reply.
   ingest(s) {
-    // The server is polled a few times a second: glide between samples.
-    const gap = this.state ? clamp(this.sinceState, 0.1, 0.6) : 0;
     this.state = s;
-    this.sinceState = 0;
-    this.local(s.lat, s.lon, s.home, this.to);
-    this.to.y = Math.max(0, s.alt);
-    if (this.snap || this.to.distanceTo(this.pos) > 60) {
-      this.snap = false;
-      this.from.copy(this.to); this.pos.copy(this.to);
-      this.ground = groundHeight(this.to.x, this.to.z);
-      this.yaw = this.camYaw = (-(s.heading || 0) * Math.PI) / 180;
-      this.rpm = s.alt > 0.5 && !s.crashed ? 0.8 : 0;
-      this.wasCrashed = s.crashed;
-      this.crashT = s.crashed ? 1 : 0;
-      this.camSnap = true;
-    } else this.from.copy(this.pos);
-    this.span = gap || 0.25;
+    const p = this.local(s.lat, s.lon, s.home, new THREE.Vector3());
+    p.y = Math.max(0, s.alt);
+    const q = this.samples, last = q[q.length - 1], t = s.last_tick;
+    if (last && t <= last.t) { last.s = s; return; }      // same instant, newer flags
+    if (last) this.pollGap = lerp(this.pollGap, clamp(t - last.t, 0.05, 0.6), 0.15);
+    q.push({ t, p, h: s.heading || 0, s });
+    if (q.length > 40) q.shift();
+    this.sinceSample = 0;
+    if (!last) this.place(q[0]);
   }
 
-  event(type) {
+  place(k) {
+    this.renderT = k.t;
+    this.pos.copy(k.p);
+    this.vel.set(0, 0, 0);
+    this.ground = groundHeight(k.p.x, k.p.z);
+    this.yaw = this.camYaw = (-k.h * Math.PI) / 180;
+    this.rpm = k.s.alt > 0.5 && !k.s.crashed ? 0.8 : 0;
+    this.wasCrashed = !!k.s.crashed;
+    this.crashT = k.s.crashed ? 1 : 0;
+    this.tumble = 0;
+    this.camSnap = true;
+  }
+
+  // Advance playback and return the state as it was at that moment.
+  playback(dt) {
+    const q = this.samples, newest = q[q.length - 1];
+    this.sinceSample += dt;
+    const want = newest.t + Math.min(this.sinceSample, 1) - (this.pollGap * 1.5 + 0.05);
+    this.renderT += dt;
+    const err = want - this.renderT;
+    this.renderT = Math.abs(err) > 1.5 ? want : this.renderT + err * damping(1.2, dt);
+
+    let i = q.length - 1;
+    while (i > 0 && q[i].t > this.renderT) i--;
+    const a = q[i], b = q[i + 1];
+    const k = b ? clamp((this.renderT - a.t) / (b.t - a.t), 0, 1) : 0;
+    const p = b ? a.p.clone().lerp(b.p, k) : a.p.clone();
+    const h = b ? a.h + wrapAngle(((b.h - a.h) * Math.PI) / 180) * (180 / Math.PI) * k : a.h;
+    if (i > 2) q.splice(0, i - 2);
+    if (p.distanceTo(this.pos) > 80) this.place(a);
+    for (let j = 0; j < this.pending.length;) {
+      if (this.pending[j].ts > this.renderT) j++;
+      else this.fire(this.pending.splice(j, 1)[0].type);
+    }
+    return { s: a.s, p, h };
+  }
+
+  // Queue an effect for the moment playback reaches it (ts: server time).
+  event(type, ts) { this.pending.push({ type, ts: ts || 0 }); }
+
+  fire(type) {
     const g = this.glow, d = this.pos3, at = { drone: d, mast: this.mastTop, attacker: this.attTop, ghost: this.ghost.group.visible ? this.ghost.group.position : null };
     if (!d) return;
     const cyan = [0.25 * g, 1.3 * g, 1.7 * g], red = [2.2 * g, 0.18 * g, 0.2 * g], amber = [2 * g, 0.9 * g, 0.2 * g], green = [0.3 * g, 1.8 * g, 0.7 * g];
@@ -279,6 +318,11 @@ export class FlightView {
       case "firmware_push": this.glitch = 0.5; this.fx.packets(at.attacker, d, amber, 110, 0.8, 0.9); break;
       case "backdoor_unlocked":
         this.hijacked = true; this.shatterFence(red); break;
+      case "motor_fail":
+        this.shake = 0.4; this.fx.burst(d, 90, 5, { gravity: 8, size: 0.016, color: amber });
+        this.fx.burst(d, 14, 1.2, { life: 1.6, size: 0.25, grow: 0.7, drag: 1, alpha: 0.4, color: [0.12, 0.11, 0.1] }, KIND.smoke); break;
+      case "gps_jam": this.glitch = 0.7; this.fx.ring(at.attacker, red, 50, 1.4, 5, 0.16); break;
+      case "failsafe": case "low_battery": case "fence_breach": this.fx.ring(d.clone(), amber, 8, 0.9, 2); break;
       case "crash": this.crash(); break;
     }
     if (this.audio && this.volume > 0) this.audio.event(type, at);
@@ -307,35 +351,36 @@ export class FlightView {
   // ---- frame -------------------------------------------------------------
   frame(dt, s) {
     this.time += dt;
-    this.sinceState = (this.sinceState || 0) + dt;
     if (s !== this.state) this.ingest(s);
-    this.simulate(dt, s);
+    this.simulate(dt);
     this.updateCamera(dt);
     this.render(dt);
-    this.updateAudio(dt, s);
+    this.updateAudio(dt, this.played);
     this.measure(dt);
   }
 
-  simulate(dt, s) {
-    const prev = this.pos.clone(), k = Math.min(1, this.sinceState / this.span);
-    const want = this.from.clone().lerp(this.to, k);
-    this.pos.lerp(want, damping(9, dt));
+  simulate(dt) {
+    const { s, p: want, h: heading } = this.playback(dt), prev = this.pos.clone();
+    this.played = s;
+    this.hijacked = this.hijacked || !!s.hijacked;
+    this.pos.lerp(want, damping(16, dt));
     if (dt > 0) this.vel.lerp(this.pos.clone().sub(prev).divideScalar(dt), damping(4, dt));
 
     const alt = this.pos.y, airborne = !s.crashed && (alt > 0.25 || (s.in_flight && s.speed_mps > 0));
-    this.rpm = damp(this.rpm, s.crashed ? 0 : airborne ? 0.85 + this.vel.y * 0.02 : s.armed ? 0.5 : 0, s.crashed ? 5 : 1.8, dt);
+    this.rpm = damp(this.rpm, s.crashed || (s.falling && !s.dead_motor) ? 0 : airborne ? 0.85 + this.vel.y * 0.02 : s.armed ? 0.5 : 0, s.crashed ? 5 : 1.8, dt);
     this.ground = damp(this.ground, Math.max(groundHeight(this.pos.x, this.pos.z), 0), 2, dt);
 
-    const yawTo = (-(s.heading || 0) * Math.PI) / 180, dy = wrapAngle(yawTo - this.yaw);
-    const rate = clamp(dy * 3, -1.6, 1.6);
-    this.yawRate = damp(this.yawRate, rate, 5, dt);
+    const yawTo = (-heading * Math.PI) / 180, dy = wrapAngle(yawTo - this.yaw);
+    const spin = s.falling && s.dead_motor, rate = clamp(dy * (spin ? 8 : 3), spin ? -9 : -2, spin ? 9 : 2);
+    this.tumble = damp(this.tumble, s.falling ? s.tumble || 0 : 0, s.falling ? 1.2 : 8, dt);
+    this.yawRate = damp(this.yawRate, rate, spin ? 12 : 5, dt);
     this.yaw += this.yawRate * dt;
 
     // lean into motion: velocity in the body frame drives pitch and roll
     const c = Math.cos(this.yaw), sn = Math.sin(this.yaw);
     const fwd = -(this.vel.x * sn + this.vel.z * c), side = this.vel.x * c - this.vel.z * sn;
     this.pitch = damp(this.pitch, clamp(-fwd * 0.026, -0.35, 0.35), 3.5, dt);
-    this.roll = damp(this.roll, clamp(-side * 0.03 + this.yawRate * 0.24, -0.5, 0.5), 3.5, dt);
+    this.roll = damp(this.roll, clamp(-side * 0.03 + (spin ? 0 : this.yawRate * 0.24), -0.5, 0.5), 3.5, dt);
     const hover = airborne ? 1 : 0, t = this.time;
     if (s.crashed) { this.crash(); this.crashT = Math.min(1, this.crashT + dt * 3); }
 
@@ -343,10 +388,10 @@ export class FlightView {
     const g = this.drone.group, b = this.drone.body;
     g.position.set(this.pos.x, this.ground + onPad + SKID_DEPTH + alt + hover * 0.045 * Math.sin(t * 1.9) - this.crashT * 0.1, this.pos.z);
     g.rotation.y = this.yaw;
-    const jitter = this.rpm * 0.003;
+    const buzz = this.rpm * 0.0008 * Math.sin(t * 47);
     b.rotation.set(
-      this.pitch + hover * 0.018 * Math.sin(t * 1.3) + (Math.random() - 0.5) * jitter + this.crashT * 0.28, 0,
-      this.roll + hover * 0.022 * Math.sin(t * 1.7 + 1) + (Math.random() - 0.5) * jitter - this.crashT * 0.5);
+      this.pitch + hover * 0.018 * Math.sin(t * 1.3) + buzz + this.crashT * 0.28 + this.tumble * Math.sin(t * 5.1) * 0.7, 0,
+      this.roll + hover * 0.022 * Math.sin(t * 1.7 + 1) + buzz - this.crashT * 0.5 + this.tumble * Math.sin(t * 4.3 + 1) * 0.9);
     this.drone.gimbal.rotation.x = -this.pitch - 0.25;
     this.pos3 = g.position;
     this.agl = alt;
@@ -359,21 +404,25 @@ export class FlightView {
     let ghostGap = 0;
     if (s.believed_lat !== undefined) {
       const p = this.local(s.believed_lat, s.believed_lon, s.home, new THREE.Vector3());
-      ghostGap = Math.hypot(p.x - this.to.x, p.z - this.to.z);
+      // offset between two values from the same sample, applied to where we draw now
+      p.sub(this.local(s.lat, s.lon, s.home, new THREE.Vector3()));
+      ghostGap = Math.hypot(p.x, p.z);
+      p.x += want.x; p.z += want.z;
       p.y = Math.max(0, groundHeight(p.x, p.z)) + alt + 2.2;
       this.ghostTarget = this.ghostTarget || new THREE.Vector3();
       this.ghostTarget.copy(p);
       if (!this.ghost.group.visible) this.ghostPos.copy(this.pos3);
       this.ghostPos.lerp(p, damping(2.2, dt));
     } else this.ghostTarget = null;
-    this.ghost.group.visible = ghostGap > 2;
+    this.ghostShow = damp(this.ghostShow, ghostGap > 2 ? 1 : 0, 4, dt);   // fade, don't pop
+    this.ghost.group.visible = this.ghostShow > 0.02;
     if (this.ghost.group.visible) {
       const d = this.ghostPos.distanceTo(this.camera.position);
       this.ghost.group.position.copy(this.ghostPos).y += Math.sin(t * 2) * 0.08;
       this.ghost.group.rotation.y = this.yaw + t * 0.4;
       this.ghost.group.scale.setScalar(Math.max(1, d / 4.5));   // stay legible far away
       this.ghost.material.uniforms.uTime.value = t;
-      this.ghost.material.uniforms.uOpacity.value = this.glow * 1.1;
+      this.ghost.material.uniforms.uOpacity.value = this.glow * 1.1 * this.ghostShow;
     }
 
     const home = Math.hypot(this.pos.x, this.pos.z), on = s.geofence_radius_m < 100000;
@@ -392,6 +441,7 @@ export class FlightView {
   }
 
   updateCamera(dt) {
+    if (this.cameraMode !== "chase") return this.updateFixedCamera(dt);
     const p = this.pos3, o = this.orbit, idle = this.vel.length() < 0.6;
     if (!o.hold) { o.yaw = damp(o.yaw, 0, 2.5, dt); o.pitch = damp(o.pitch, 0, 2.5, dt); }
     let target = this.yaw + (idle ? 0.42 + Math.sin(this.time * 0.13) * 0.3 : 0.2);
@@ -403,7 +453,9 @@ export class FlightView {
     if (this.crashT) { dist = 3.4; height = 1.1; }
     this.camYaw += wrapAngle(target - this.camYaw) * damping(this.camSnap ? 1e3 : 1.5, dt || 0.016);
     const yaw = this.camYaw + o.yaw, el = Math.atan2(height, dist) + o.pitch, len = Math.hypot(dist, height) + this.vel.length() * 0.05;
-    const c = this.camera, want = new THREE.Vector3(
+    const c = this.camera;
+    if (c.fov !== 48) { c.fov = 48; c.updateProjectionMatrix(); }
+    const want = new THREE.Vector3(
       p.x + Math.sin(yaw) * Math.cos(el) * len, p.y + Math.sin(el) * len, p.z + Math.cos(yaw) * Math.cos(el) * len);
     const floor = groundHeight(want.x, want.z) + (Math.hypot(want.x, want.z) < PAD_R + 0.8 ? PAD_TOP : 0) + 0.28;
     want.y = Math.max(want.y, floor);
@@ -415,16 +467,50 @@ export class FlightView {
     c.lookAt(this.look);
     this.shake = damp(this.shake, 0, 3, dt);
     if (this.shake > 0.01) {
-      c.rotation.x += (Math.random() - 0.5) * this.shake * 0.05;
-      c.rotation.z += (Math.random() - 0.5) * this.shake * 0.06;
+      const t = this.time;
+      c.rotation.x += Math.sin(t * 31) * Math.sin(t * 17 + 1) * this.shake * 0.02;
+      c.rotation.z += Math.sin(t * 27 + 2) * Math.sin(t * 19) * this.shake * 0.025;
     }
+    if (dt > 0) this.camVel.copy(c.position).sub(this.lastCam).divideScalar(dt);
+    this.lastCam.copy(c.position);
+  }
+
+  setCamera(mode) {
+    if (mode === "chase" && this.cameraMode !== "chase") this.camSnap = true;
+    this.cameraMode = mode;
+    this.camCut = true;
+    this.atmo.fresh = true;
+  }
+
+  // "wide" circles the craft from a distance; "ground" watches from beside
+  // the attacker's antenna, the way a bystander would.
+  updateFixedCamera(dt) {
+    const p = this.pos3, c = this.camera, t = this.time, o = this.orbit, want = new THREE.Vector3();
+    let fov = 48;
+    if (this.cameraMode === "wide") {
+      const a = t * 0.05 + 2.6 + o.yaw, el = clamp(0.24 + o.pitch, 0.02, 1.3);
+      want.set(p.x + Math.sin(a) * 6.5 * Math.cos(el), p.y + 6.5 * Math.sin(el), p.z + Math.cos(a) * 6.5 * Math.cos(el));
+      want.y = Math.max(want.y, groundHeight(want.x, want.z) + 1.2);
+    } else {
+      want.set(ATTACKER.x + 3, 1.7, ATTACKER.z + 6);
+      fov = clamp((Math.atan(2 / want.distanceTo(p)) * 360) / Math.PI, 2.5, 55);   // zoom to keep it readable
+    }
+    if (this.camCut) { c.position.copy(want); this.look.copy(p); c.fov = fov; this.lastCam.copy(want); this.camCut = false; }
+    if (this.cameraMode === "wide") c.position.add(this.vel.clone().multiplyScalar(dt));
+    c.position.lerp(want, damping(4, dt));
+    this.look.add(this.vel.clone().multiplyScalar(dt)).lerp(p, damping(5, dt));
+    c.fov = damp(c.fov, fov, 2.5, dt);
+    c.updateProjectionMatrix();
+    c.lookAt(this.look);
     if (dt > 0) this.camVel.copy(c.position).sub(this.lastCam).divideScalar(dt);
     this.lastCam.copy(c.position);
   }
 
   resize() {
     const q = QUALITY[this.level], el = this.canvas.parentElement;
-    const cw = el.clientWidth, ch = el.clientHeight, ratio = Math.min(window.devicePixelRatio || 1, q.dpr);
+    const cw = Math.max(1, el.clientWidth), ch = Math.max(1, el.clientHeight);
+    // cap total pixels so a 4K wall does not cost four times a laptop panel
+    const ratio = Math.min(window.devicePixelRatio || 1, q.dpr, Math.sqrt(q.maxPx / (cw * ch)));
     const w = Math.max(2, Math.round(cw * ratio)), h = Math.max(2, Math.round(ch * ratio)), key = `${w}x${h}:${this.level}`;
     if (this.size === key) return;
     this.size = key;
@@ -455,7 +541,11 @@ export class FlightView {
     // shadow frustum follows the craft down to the ground beneath it
     const focus = this.sun.target.position.copy(this.pos3);
     if (this.agl < 12) focus.y -= this.agl;
-    focus.set(Math.round(focus.x * 4) / 4, focus.y, Math.round(focus.z * 4) / 4);
+    // move the shadow map in whole texels, otherwise its edges crawl
+    const texel = 52 / this.sun.shadow.mapSize.x, L = this.lightDir;
+    const right = new THREE.Vector3(L.z, 0, -L.x).normalize(), up = new THREE.Vector3().crossVectors(L, right);
+    const a = focus.dot(right), b = focus.dot(up);
+    focus.addScaledVector(right, Math.round(a / texel) * texel - a).addScaledVector(up, Math.round(b / texel) * texel - b);
     this.sun.position.copy(focus).addScaledVector(this.lightDir, 200);
 
     const clouds = this.atmo.renderClouds(c, this.viewProj, QUALITY[this.level].steps, dt);
@@ -483,10 +573,11 @@ export class FlightView {
       p.draw(r, m.up, this.bloomUp[i]);
       src = this.bloomUp[i];
     }
-    this.glitch = damp(this.glitch, 0, 4, dt);
+    this.glitch = damp(this.glitch, 0, 3, dt);
+    this.glitchShown = damp(this.glitchShown, this.glitch, 9, dt);   // eases in as well as out
     const g = m.grade.uniforms;
     g.uTex.value = this.hdr.texture; g.uBloom.value = src.texture;
-    g.uTime.value = this.time % 61; g.uGlitch.value = this.glitch > 0.02 ? this.glitch : 0;
+    g.uGlitch.value = this.glitchShown;
     p.draw(r, m.grade, null);
   }
 

@@ -21,7 +21,10 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Python syntax check
-        run: python -m py_compile app.py scenarios.py
+        run: python -m py_compile app.py scenarios.py freeworld.py room.py rotor.py
+
+      - name: Simulation tests
+        run: python -m unittest discover tests
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -31,7 +34,8 @@ jobs:
       - name: JS syntax check
         run: |
           node --check static/app.js
-          for f in static/flight/*.js; do node --input-type=module --check < "$f"; done
+          node --check static/fx.js
+          for f in static/screen.js static/flight/*.js; do node --input-type=module --check < "$f"; done
 
       - name: Smoke-test the app boots
         run: |

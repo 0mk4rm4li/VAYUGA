@@ -204,6 +204,18 @@ document.getElementById("success-replay").addEventListener("click", async () => 
 });
 
 document.getElementById("reset-btn").addEventListener("click", resetScenario);
+document.getElementById("cast-btn").addEventListener("click", () => openBigScreen(current.id));
+document.getElementById("world-btn").addEventListener("click", () => openBigScreen("world"));
+
+// Load a target into the shared room, then show it in its own window.
+async function openBigScreen(target) {
+  const win = window.open("", "rogue-rotor-screen");   // inside the click, or it is blocked
+  await fetch("/api/room/command", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ cmd: "use " + target, user: "dashboard" }),
+  });
+  if (win) win.location = "/screen"; else window.location = "/screen";
+}
 
 async function resetScenario() {
   const res = await fetch(`/api/reset/${current.id}`, { method: "POST" });
@@ -377,64 +389,15 @@ function renderStatusLines() {
 }
 
 // ---------------- attack effect dispatch ----------------
-
-const FX_BANNER = {
-  link_up: { text: "LINK ESTABLISHED", cls: "success" },
-  armed: { text: "MOTORS ARMED", cls: "" },
-  disarmed: { text: "DISARMED", cls: "" },
-  hijack_flight: { text: "COMMAND INJECTED \u2014 AIRCRAFT HIJACKED", cls: "danger" },
-  gps_spoof: { text: "GPS FIX OVERWRITTEN", cls: "danger" },
-  gps_alarm: { text: "GPS ANOMALY ALARM", cls: "danger" },
-  deauth: { text: "DEAUTH SENT \u2014 LINK DROPPED", cls: "danger" },
-  rogue_link: { text: "ROGUE CONTROLLER LINKED", cls: "danger" },
-  crack_success: { text: "PASSPHRASE RECOVERED", cls: "danger" },
-  capture_packet: { text: "PACKET CAPTURED", cls: "" },
-  replay_spoof: { text: "TELEMETRY FEED FROZEN", cls: "danger" },
-  firmware_push: { text: "UNSIGNED FIRMWARE FLASHED", cls: "danger" },
-  backdoor_unlocked: { text: "GEOFENCE DISABLED", cls: "danger" },
-  crash: { text: "AIRCRAFT DOWN", cls: "danger" },
-};
+// (banner texts live in static/fx.js, shared with the big screen)
 
 function maybeTriggerFx() {
   const eff = currentState.last_effect;
   if (!eff || eff.id === lastEffectId) return;
   lastEffectId = eff.id;
-  if (view3d) view3d.event(eff.type);
-
-  const banner = document.getElementById("hud-banner");
-  const info = FX_BANNER[eff.type];
-  if (info) {
-    banner.textContent = info.text;
-    banner.className = "hud-banner" + (info.cls ? " " + info.cls : "");
-    banner.classList.remove("hidden");
-    clearTimeout(banner._hideTimer);
-    banner._hideTimer = setTimeout(() => banner.classList.add("hidden"), 2200);
-  }
-
-  if (eff.type === "deauth" || eff.type === "gps_spoof" || eff.type === "capture_packet") {
-    flashLayer("fx-static", 500);
-  }
-  if (eff.type === "gps_alarm" || eff.type === "crash") {
-    flashLayer("fx-alarm", 1400);
-  }
-  if (eff.type === "firmware_push") {
-    flashLayer("fx-static", 900);
-  }
-  if (eff.type === "replay_spoof") {
-    showLayer("fx-freeze"); // stays on -- it's a persistent spoofed feed, cleared on reset
-  }
-}
-
-function flashLayer(id, ms) {
-  const el = document.getElementById(id);
-  el.classList.remove("hidden");
-  clearTimeout(el._hideTimer);
-  el._hideTimer = setTimeout(() => el.classList.add("hidden"), ms);
-}
-function showLayer(id) { document.getElementById(id).classList.remove("hidden"); }
-function hideAllFx() {
-  ["fx-static", "fx-alarm", "fx-freeze"].forEach((id) => document.getElementById(id).classList.add("hidden"));
-  document.getElementById("hud-banner").classList.add("hidden");
+  if (view3d) view3d.event(eff.type, eff.ts);
+  playFx(eff.type);
+  if (eff.type === "replay_spoof") setLayer("fx-freeze", true); // stays until reset
 }
 
 // ---------------- FPV flight canvas (pseudo-3D chase view) ----------------

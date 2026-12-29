@@ -108,6 +108,44 @@ python app.py
 Then open http://localhost:5000 the same way.
 </details>
 
+## Big screen + attack terminal
+
+Show the drone on a projector and attack it live from any shell.
+
+1. Open **http://localhost:5000/screen** on the big display and press
+   **start full screen**. (`C` camera, `H` hide overlay, `M` mute, `F` full
+   screen.)
+2. In Kali, WSL2 or any other terminal with Python 3:
+
+```bash
+curl -s http://localhost:5000/rotor -o rotor.py && python3 rotor.py
+```
+
+From another machine, use the server's IP address instead of `localhost`;
+the downloaded client remembers it. `rotor.py` can also run one command
+(`python3 rotor.py gps jam`) or a script (`python3 rotor.py < attack.txt`,
+with `sleep <seconds>` lines).
+
+The screen opens on the **Free World**: a drone on patrol and every attack
+available in any order, with physical consequences.
+
+```
+connect mavlink                    # no authentication
+orbit 60 30                        # fly it yourself
+gps spoof 37.6236 -122.3795        # it steers off course to "correct"
+wifi deauth operator-01            # failsafe: returns home
+firmware push evil --unsigned --backdoor
+backdoor motor_kill 2              # it spins in and crashes
+recover                            # new aircraft
+```
+
+`help` lists every attack, `targets` / `use <target>` puts any guided
+scenario on the big screen, `watch` shows live telemetry.
+
+Everyone who can reach the server shares this one target, so several
+attackers can work on it together. There is no login: run it on a network
+you trust.
+
 ## Scenarios
 
 | Category | Beginner | Intermediate |
@@ -130,6 +168,8 @@ process:
   tick, and the command-handling/win-condition logic for each scenario.
 - `app.py` — a small Flask app: serves the dashboard, tracks per-browser-
   session state, and exposes the scenario API the frontend polls.
+- `freeworld.py` — the free-world simulation; `room.py` — the shared
+  target behind the big screen; `rotor.py` — the terminal client.
 - `static/flight/` — the 3D flight view: `index.js` (render pipeline,
   camera), `atmosphere.js` (sky + clouds), `textures.js` (PBR texture
   synthesis), `drone.js`, `world.js`, `particles.js`, `audio.js`. Every

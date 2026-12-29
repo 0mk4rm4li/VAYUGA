@@ -1,0 +1,187 @@
+// Big screen: a full-window view of the shared room. It sends no commands;
+// everything it shows was caused from an attack terminal.
+import { FlightView } from "./flight/index.js";
+
+const $ = (id) => document.getElementById(id);
+const POLL_MS = 100;
+const CAMERAS = ["chase", "wide", "ground"];
+const prefs = Object.assign({ sun: 11, volume: 45, quality: "auto" }, readPrefs());
+
+let view = null, room = null, muted = false, cam = 0, sun = prefs.sun;
+const seenEvents = new Set(), seenFeed = new Set();
+
+function readPrefs() {
+  try { return JSON.parse(localStorage.getItem("rr-view")) || {}; } catch (e) { return {}; }
+}
+
+$("join-cmd").textContent = `curl -s ${location.origin}/rotor -o rotor.py && python3 rotor.py`;
+
+// ---------------- room polling ----------------
+
+async function poll() {
+  try {
+    const next = await (await fetch("/api/room")).json();
+    const cut = !room || next.epoch !== room.epoch;
+    if (cut && view) { view.reset(); hideAllFx(); }
+    if (!room) next.events.forEach((e) => seenEvents.add(e.id));   // joined late: no replay
+    room = next;
+    apply(next);
+  } catch (e) {
+    $("s-mode").textContent = "SERVER OFFLINE";
+  }
+  setTimeout(poll, POLL_MS);
+}
+
+function apply({ state: s, title, events, feed }) {
+  for (const e of events) {
+    if (seenEvents.has(e.id)) continue;
+    seenEvents.add(e.id);
+    if (view) view.event(e.type, e.ts);
+    playFx(e.type);
+  }
+  setLayer("fx-freeze", !!s.spoof_active);
+
+  const wanted = s.sun ?? prefs.sun;
+  if (view && wanted !== sun) sunGoal = wanted;
+
+  const rogue = s.connected || s.rogue_connected, gap = groundGap(s);
+  text("s-title", title);
+  text("s-mode", s.crashed ? "CRASHED" : s.falling ? "FALLING" : s.armed ? s.mode : s.mode + " (disarmed)", s.crashed || s.falling ? "danger" : "");
+  const online = s.operator ?? (s.clients ? s.clients.includes("operator-01") : true);
+  text("s-operator", online ? "ONLINE" : "OFFLINE", online ? "ok" : "danger");
+  text("s-attacker", rogue ? "IN CONTROL" : "no link", rogue ? "danger" : "");
+  const alt = s.alt.toFixed(1) + "m", shown = s.displayed_alt;
+  text("s-alt", s.spoof_active ? `${alt} (operator sees ${shown.toFixed(1)}m)` : alt, s.spoof_active ? "warn" : "");
+  text("s-speed", s.speed_mps.toFixed(1) + " m/s");
+  text("s-batt", Math.round(s.battery) + "%", s.battery < 20 ? "danger" : s.battery < 50 ? "warn" : "");
+  text("s-gps", s.gps_jammed ? "JAMMED" : gap > 2 ? `SPOOFED ${Math.round(gap)}m` : "OK", s.gps_jammed || gap > 2 ? "danger" : "ok");
+  text("s-fence", s.geofence_radius_m > 100000 ? "DISABLED" : s.geofence_radius_m + "m", s.geofence_radius_m > 100000 ? "danger" : "");
+
+  for (const f of feed) {
+    if (seenFeed.has(f.id)) continue;
+    seenFeed.add(f.id);
+    const item = document.createElement("div"), out = document.createElement("div");
+    item.className = "feed-item";
+    out.className = "feed-out";
+    out.textContent = f.out;
+    item.append(span("feed-user", f.user + " $ "), span("feed-cmd", f.cmd), out);
+    $("feed").append(item);
+    while ($("feed").children.length > 5) $("feed").firstChild.remove();
+  }
+  drawMap(s);
+}
+
+function span(cls, str) {
+  const el = document.createElement("span");
+  el.className = cls;
+  el.textContent = str;
+  return el;
+}
+function text(id, str, cls = "") {
+  const el = $(id);
+  if (el.textContent !== str) el.textContent = str;
+  el.className = "hud-val" + (cls ? " " + cls : "");
+}
+
+// metres east/north of home
+function local(lat, lon, home) {
+  return [(lon - home[1]) * 111320 * Math.cos((home[0] * Math.PI) / 180), (lat - home[0]) * 111320];
+}
+function groundGap(s) {
+  if (s.believed_lat === undefined) return 0;
+  const a = local(s.lat, s.lon, s.home), b = local(s.believed_lat, s.believed_lon, s.home);
+  return Math.hypot(a[0] - b[0], a[1] - b[1]);
+}
+
+let mapRange = 170;
+function drawMap(s) {
+  const c = $("map"), d = window.devicePixelRatio || 1, size = Math.round(c.clientWidth * d);
+  if (!size) return;
+  if (c.width !== size) c.width = c.height = size;
+  const g = c.getContext("2d"), r = size / 2, me = local(s.lat, s.lon, s.home);
+  const fence = s.geofence_radius_m < 100000 ? s.geofence_radius_m : 0;
+  const need = Math.max(170, Math.hypot(...me) * 1.15);
+  mapRange += (need - mapRange) * 0.15;
+  const at = ([e, n]) => [r + (e / mapRange) * r * 0.94, r - (n / mapRange) * r * 0.94];
+  const line = 1.5 * d;
+  g.clearRect(0, 0, size, size);
+  g.save();
+  g.beginPath(); g.arc(r, r, r - line, 0, 7); g.fillStyle = "rgba(6,10,18,0.78)"; g.fill(); g.clip();
+  g.lineWidth = line;
+  g.strokeStyle = "#1b2a45";
+  for (const k of [0.33, 0.66]) { g.beginPath(); g.arc(r, r, r * k, 0, 7); g.stroke(); }
+  if (fence) {
+    g.strokeStyle = "#ffb454"; g.setLineDash([5 * d, 4 * d]);
+    g.beginPath(); g.arc(r, r, (fence / mapRange) * r * 0.94, 0, 7); g.stroke(); g.setLineDash([]);
+  }
+  g.strokeStyle = "rgba(92,255,160,0.6)"; g.beginPath();
+  (s.trail || []).forEach((p, i) => { const q = at(local(p[0], p[1], s.home)); i ? g.lineTo(...q) : g.moveTo(...q); });
+  g.stroke();
+  g.fillStyle = "#4fd5e8"; g.beginPath(); g.arc(r, r, 3 * d, 0, 7); g.fill();
+  if (groundGap(s) > 2) {
+    const q = at(local(s.believed_lat, s.believed_lon, s.home));
+    g.strokeStyle = "#ff5c5c"; g.beginPath(); g.arc(q[0], q[1], 6 * d, 0, 7); g.stroke();
+  }
+  const [x, y] = at(me);
+  g.translate(x, y); g.rotate((s.heading * Math.PI) / 180);
+  g.fillStyle = s.crashed ? "#ff5c5c" : "#e8eef7";
+  g.beginPath(); g.moveTo(0, -9 * d); g.lineTo(6 * d, 7 * d); g.lineTo(-6 * d, 7 * d); g.fill();
+  g.restore();
+}
+
+// ---------------- rendering ----------------
+
+let last = null, sunGoal = null, sunClock = 0;
+function loop(t) {
+  requestAnimationFrame(loop);
+  const dt = last === null ? 0 : Math.min(0.05, (t - last) / 1000);
+  last = t;
+  if (!room || document.hidden) return;
+  // glide to a new sun height; relighting is costly, so at most 20x a second
+  sunClock += dt;
+  if (sunGoal !== null && sunClock > 0.05) {
+    const step = sunClock * 14;
+    sun = Math.abs(sunGoal - sun) <= step ? sunGoal : sun + Math.sign(sunGoal - sun) * step;
+    if (sun === sunGoal) sunGoal = null;
+    sunClock = 0;
+    view.setSun(sun);
+  }
+  view.frame(dt, room.state);
+}
+
+function toggleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen?.().catch(() => {});
+}
+function volume() { return muted ? 0 : (prefs.volume || 45) / 100; }
+
+$("start-btn").addEventListener("click", () => {
+  $("start").remove();
+  toggleFullscreen();
+  view.setVolume(volume());
+});
+document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey || !view) return;
+  const k = e.key.toLowerCase();
+  if (k === "f") toggleFullscreen();
+  else if (k === "h") document.body.classList.toggle("hide-hud");
+  else if (k === "m") { muted = !muted; view.setVolume(volume()); }
+  else if (k === "c") view.setCamera(CAMERAS[(cam = (cam + 1) % CAMERAS.length)]);
+});
+document.addEventListener("visibilitychange", () => { if (view) document.hidden ? view.pause() : view.resume(); });
+
+poll();
+setTimeout(() => {   // let the page paint before the scene is generated
+  try {
+    view = new FlightView($("flight-gl"));
+    view.setQuality(prefs.quality === "classic" ? "auto" : prefs.quality);
+    view.setSun(sun);
+    $("start-btn").textContent = "start full screen";
+    $("start-btn").disabled = false;
+    requestAnimationFrame(loop);
+  } catch (e) {
+    console.error(e);
+    $("start-btn").textContent = "This browser cannot show 3D (WebGL2 is required)";
+  }
+}, 50);
+window.rogueScreen = { get view() { return view; }, get room() { return room; } };

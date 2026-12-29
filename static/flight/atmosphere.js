@@ -319,7 +319,9 @@ export class Atmosphere {
     u.uInvViewProj.value.copy(viewProj).invert();
     u.uCam.value.copy(camera.position);
     u.uHistory.value = this.cloudRT[0].texture;
-    u.uBlend.value = this.fresh ? 0 : 0.88;
+    // plain average for the first frames after a cut, then a rolling one
+    this.age = this.fresh ? 0 : this.age + 1;
+    u.uBlend.value = Math.min(0.94, this.age / (this.age + 1));
     this.pass.draw(this.renderer, this.cloudMat, this.cloudRT[1]);
     u.uPrevViewProj.value.copy(viewProj);
     this.cloudRT.reverse();

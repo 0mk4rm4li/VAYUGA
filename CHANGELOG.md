@@ -13,10 +13,17 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
   - Ray-marched volumetric clouds that cast shadows on the terrain.
   - Particle effects for rotor wash, radio attacks, sparks, fire and smoke.
   - Spatial (HRTF) audio with Doppler, synthesised in the browser.
+- Big screen (`/screen`): full-window live view of one shared target.
+- `rotor.py`: attack the shared target from any terminal.
+- Free World: an unscripted target where attacks combine and have physical
+  consequences (falls, crashes, failsafes, GPS-driven course errors).
+- Tests for the free world and shared room (`python -m unittest discover tests`).
 - Sun height, volume and render-quality controls under the flight view.
 - Automatic fallback to the 2D view without WebGL2 or on slow machines.
 
 ### Fixed
+- Uneven aircraft motion between server updates.
+- Flicker and sparkle during attack effects and camera movement.
 - Heading readout showed a literal `\u00b0` before the first state update.
 
 ## [1.0.0] — 2026-07-23

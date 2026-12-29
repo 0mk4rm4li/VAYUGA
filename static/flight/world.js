@@ -162,7 +162,32 @@ function rockGeometry() {
   return boxUV(g, 0.45);
 }
 
-const NEAR = 256, FAR = 2048, NEAR_R = 3, FAR_R = 2, MAX_TREES = 9400, TREE_LOD = 120, MAX_ROCKS = 1200;
+// Sub-pixel normal-map detail turns into sparkling highlights when the camera
+// moves. Widen roughness where the normal varies faster than the pixel grid,
+// and cap radiance so one hot sample cannot flash through MSAA and bloom.
+THREE.ShaderChunk.lights_physical_fragment = THREE.ShaderChunk.lights_physical_fragment.replace(
+  "material.roughness = min( material.roughness, 1.0 );",
+  `vec3 nDx = dFdx(normal), nDy = dFdy(normal);
+  material.roughness = sqrt(min(1.0, material.roughness * material.roughness + min(0.35, 0.6 * (dot(nDx, nDx) + dot(nDy, nDy)))));`);
+THREE.ShaderChunk.opaque_fragment += "\ngl_FragColor.rgb = min(gl_FragColor.rgb, vec3(24.0));";
+
+// Dissolve instances over a distance band instead of switching them.
+function dissolve(material, near, far, fadeIn) {
+  material.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying float vShow;")
+      .replace("#include <begin_vertex>", `#include <begin_vertex>
+        float dI = distance(instanceMatrix[3].xyz, cameraPosition);
+        vShow = ${fadeIn ? "" : "1.0 - "}smoothstep(${near}.0, ${far}.0, dI);`);
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vShow;")
+      .replace("#include <map_fragment>", `#include <map_fragment>
+        float dth = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+        if (${fadeIn ? "vShow <= 1.0 - dth" : "vShow <= dth"}) discard;`);
+  };
+  material.customProgramCacheKey = () => `dissolve${near}-${far}-${fadeIn}`;
+  return material;
+}
+
+const NEAR = 256, FAR = 2048, NEAR_R = 3, FAR_R = 2, MAX_TREES = 9400, TREE_FADE = [95, 135], TREE_STEP = 15, MAX_ROCKS = 1200;
 
 export class World {
   constructor(tex, atmo) {
@@ -173,9 +198,9 @@ export class World {
     this.queue = [];
     this.time = { value: 0 };
 
-    const treeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide });
-    this.trees = new THREE.InstancedMesh(coniferGeometry(7, 13, 2), treeMat, 900);
-    this.farTrees = new THREE.InstancedMesh(coniferGeometry(4, 6, 1), treeMat, MAX_TREES);
+    const treeMat = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide });
+    this.trees = new THREE.InstancedMesh(coniferGeometry(7, 13, 2), dissolve(treeMat(), ...TREE_FADE, false), 1400);
+    this.farTrees = new THREE.InstancedMesh(coniferGeometry(4, 6, 1), dissolve(treeMat(), ...TREE_FADE, true), MAX_TREES);
     this.rocks = new THREE.InstancedMesh(rockGeometry(), new THREE.MeshStandardMaterial({ ...tex.rock }), MAX_ROCKS);
     for (const m of [this.trees, this.farTrees, this.rocks]) {
       m.castShadow = m !== this.farTrees;
@@ -230,14 +255,15 @@ export class World {
       this.rocks.instanceMatrix.needsUpdate = true;
       this.lodAt = null;
     }
-    // full-detail trees near the aircraft, a cheap stand-in beyond
-    if (!this.lodAt || Math.hypot(x - this.lodAt[0], z - this.lodAt[1]) > 25) {
+    // full-detail trees near the aircraft, dissolving into a cheap stand-in
+    if (!this.lodAt || Math.hypot(x - this.lodAt[0], z - this.lodAt[1]) > TREE_STEP) {
       this.lodAt = [x, z];
       let a = 0, b = 0;
       for (const t of this.near.tiles.values()) if (t.props) for (const m of t.props.trees) {
-        const near = Math.hypot(m.elements[12] - x, m.elements[14] - z) < TREE_LOD;
-        if (near && a < 900) this.trees.setMatrixAt(a++, m);
-        else if (b < MAX_TREES) this.farTrees.setMatrixAt(b++, m);
+        // both lists cover the fade band, padded for how far the camera strays
+        const d = Math.hypot(m.elements[12] - x, m.elements[14] - z), pad = TREE_STEP + 20;
+        if (d < TREE_FADE[1] + pad && a < 1400) this.trees.setMatrixAt(a++, m);
+        if (d > TREE_FADE[0] - pad && b < MAX_TREES) this.farTrees.setMatrixAt(b++, m);
       }
       this.trees.count = a; this.farTrees.count = b;
       this.trees.instanceMatrix.needsUpdate = this.farTrees.instanceMatrix.needsUpdate = true;
@@ -401,7 +427,9 @@ export class World {
           vT = clamp(position.y / 0.24, 0.0, 1.0);
           vec3 ip = instanceMatrix[3].xyz;
           float gust = sin(uTime * 1.7 + ip.x * 0.21 + ip.z * 0.13) + 0.5 * sin(uTime * 4.3 + ip.x * 0.9);
-          transformed.xz += vec2(0.05, 0.03) * gust * vT * vT;`);
+          transformed.xz += vec2(0.05, 0.03) * gust * vT * vT;
+          // blades thinner than a pixel only shimmer: sink them with distance
+          transformed *= 1.0 - smoothstep(26.0, 52.0, distance(ip, cameraPosition));`);
       s.fragmentShader = s.fragmentShader
         .replace("#include <common>", "#include <common>\nvarying float vT;")
         .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb *= mix(0.45, 1.25, vT);");

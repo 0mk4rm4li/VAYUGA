@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.svg" alt="Rogue Rotor" width="100%">
+  <img src="docs/vayuga-banner.webp" alt="Vayuga — UAV cybersecurity research platform" width="100%">
 </p>
 
 <p align="center">

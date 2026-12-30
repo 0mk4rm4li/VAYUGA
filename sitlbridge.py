@@ -309,7 +309,7 @@ class SitlHub:
 
 def run_standalone():
     hub = SitlHub(launch=True).start()
-    print("Rogue Rotor SITL Range -- a real ArduPilot autopilot, attacked with real tools.")
+    print("VAYUGA SITL Range -- a real ArduPilot autopilot, attacked with real tools.")
     for ep in hub.endpoints_opened():
         print(f"  attack endpoint {ep}")
     print("e.g.  mavproxy.py --master=tcp:127.0.0.1:5760")

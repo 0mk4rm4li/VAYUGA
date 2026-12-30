@@ -273,7 +273,7 @@ def run_standalone():
     host = os.environ.get("ROTOR_BIND", "0.0.0.0")
     drone = LiveDrone()
     server = MavServer(drone, endpoints=(f"tcpin:{host}:5760", f"udpin:{host}:14550")).start()
-    print("Rogue Rotor live MAVLink endpoint")
+    print("VAYUGA live MAVLink endpoint")
     for ep in server.endpoints_opened():
         print(f"  {ep}")
     try:

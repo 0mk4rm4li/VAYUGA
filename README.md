@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/big-screen-3d.png" alt="Rogue Rotor real-time 3D flight range" width="100%">
+  <img src="docs/screenshots/big-screen-3d.png" alt="VAYUGA real-time 3D flight range" width="100%">
   <br><sub><i>The Free World big screen — a procedurally generated 3D range with a live geofence dome, attacked in real time from any terminal.</i></sub>
 </p>
 
@@ -48,7 +48,7 @@
 
 Most "drone hacking" material is either a dry paper explaining a CVE, or a real
 attack against real hardware that most people can't legally or safely run.
-**Rogue Rotor is neither.** It's a live, real-time simulated aircraft you can
+**VAYUGA is neither.** It's a live, real-time simulated aircraft you can
 actually attack, watch react in 3D, learn from, and reset — entirely on your own
 machine, with **nothing that transmits, jams, or touches real drone hardware or
 airspace.**
@@ -64,14 +64,14 @@ range is safe to run in a classroom, a CTF, or on your couch.
 scoreboard climb, and assemble the capture-the-flag fragments as you go:
 
 <p align="center">
-  <img src="docs/screenshots/dashboard-menu.png" alt="Rogue Rotor scenario dashboard" width="100%">
+  <img src="docs/screenshots/dashboard-menu.png" alt="VAYUGA scenario dashboard" width="100%">
 </p>
 
 **Inside a scenario** — a live 3D flight view, a tactical radar map, a mission
 briefing and the attack console, all side by side:
 
 <p align="center">
-  <img src="docs/screenshots/attack-console.png" alt="Rogue Rotor scenario console with live 3D view" width="100%">
+  <img src="docs/screenshots/attack-console.png" alt="VAYUGA scenario console with live 3D view" width="100%">
 </p>
 
 ## The 3D range
@@ -122,7 +122,7 @@ its GPS, trip its failsafe, or drop it out of the sky. A few moments from the
 
 <p align="center">
   <a href="docs/rogue-rotor-3d-demo.mp4">
-    <img src="docs/rogue-rotor-3d-demo.gif" alt="Rogue Rotor 3D demo — link up, arm, GPS spoof, Wi-Fi takeover and crash in real time" width="100%">
+    <img src="docs/rogue-rotor-3d-demo.gif" alt="VAYUGA 3D demo — link up, arm, GPS spoof, Wi-Fi takeover and crash in real time" width="100%">
   </a>
   <br><sub><i>The whole chain in real time — link up, arm, spoof the GPS, deauth the operator onto a rogue controller, and drop it in a crash-and-burn on the pad. ▶ <a href="docs/rogue-rotor-3d-demo.mp4">Watch with sound</a>.</i></sub>
 </p>
@@ -333,7 +333,7 @@ a scenario, the dev setup, and PR expectations.
 
 ## Ethics & safety
 
-Rogue Rotor is a simulation. It does **not** transmit RF, does **not** control
+VAYUGA is a simulation. It does **not** transmit RF, does **not** control
 real drone hardware, and is **not** a substitute for authorized penetration
 testing tools. The attack *logic* mirrors real vulnerability classes (no auth,
 replay, spoofing, unsigned updates, open streams) so the concepts transfer — but

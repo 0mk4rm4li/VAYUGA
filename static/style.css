@@ -48,6 +48,7 @@ body {
 }
 .topbar-right { display: flex; align-items: center; gap: 10px; }
 .brand { display: flex; align-items: center; gap: 12px; }
+.brand-logo { height: 54px; width: auto; display: block; }
 .brand-mark {
   color: var(--amber);
   font-size: 20px;

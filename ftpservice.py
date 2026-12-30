@@ -39,7 +39,7 @@ class FtpServer:
         on_download = self.on_download
 
         class _Handler(FTPHandler):
-            banner = "Rogue Rotor UAV storage ready."
+            banner = "VAYUGA UAV storage ready."
 
             def on_file_sent(self, file):
                 if on_download and str(file).lower().endswith(".mp4"):

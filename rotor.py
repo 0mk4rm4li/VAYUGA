@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-rotor -- attack terminal for the Rogue Rotor simulator (standard library only).
+rotor -- attack terminal for the VAYUGA simulator (standard library only).
 
   python3 rotor.py                          interactive console
   python3 rotor.py status                   run one command
   python3 rotor.py < attack.txt             run a script
   python3 rotor.py --url http://10.0.0.5:5000
 
-It only ever talks to a Rogue Rotor server. ROTOR_URL sets the default server.
+It only ever talks to a VAYUGA server. ROTOR_URL sets the default server.
 """
 
 import argparse
@@ -96,7 +96,7 @@ def completion(server):
 
 def interactive(server):
     room = server.call("/api/room")
-    print(paint("ROGUE ROTOR attack terminal", "1;33"), paint(server.url, "36"))
+    print(paint("VAYUGA attack terminal", "1;33"), paint(server.url, "36"))
     print(f"Target: {room['title']}   Big screen: {server.url}/screen")
     print("`help` shows what you can work with, `hint` nudges you, `targets` lists scenarios, `watch` is live telemetry.\n")
     completion(server)
@@ -126,8 +126,8 @@ def interactive(server):
 
 
 def main():
-    p = argparse.ArgumentParser(description="Attack terminal for the Rogue Rotor simulator.")
-    p.add_argument("--url", default=os.environ.get("ROTOR_URL", DEFAULT_URL), help="Rogue Rotor server (default: %(default)s)")
+    p = argparse.ArgumentParser(description="Attack terminal for the VAYUGA simulator.")
+    p.add_argument("--url", default=os.environ.get("ROTOR_URL", DEFAULT_URL), help="VAYUGA server (default: %(default)s)")
     p.add_argument("--user", default=None, help="name shown on the big screen")
     p.add_argument("command", nargs=argparse.REMAINDER, help="run one command and exit")
     a = p.parse_args()
@@ -148,7 +148,7 @@ def main():
         else:
             interactive(server)
     except (OSError, ValueError) as err:
-        sys.exit(f"Cannot use {server.url}: {err}\nIs Rogue Rotor running? Set another address with --url.")
+        sys.exit(f"Cannot use {server.url}: {err}\nIs VAYUGA running? Set another address with --url.")
 
 
 if __name__ == "__main__":

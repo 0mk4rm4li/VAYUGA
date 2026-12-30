@@ -339,7 +339,7 @@ def api_live():
 @app.route("/range")
 def range_index():
     files = sorted(os.listdir(os.path.join(app.root_path, "range"))) if os.path.isdir(os.path.join(app.root_path, "range")) else []
-    lines = ["Rogue Rotor WiFi range -- real capture, crack it with real tools:", ""]
+    lines = ["VAYUGA WiFi range -- real capture, crack it with real tools:", ""]
     lines += [f"  {request.host_url.rstrip('/')}/range/{f}" for f in files]
     lines += ["", "e.g.  curl -s URL/range/DroneNet_7301.cap -o hs.cap",
               "      curl -s URL/range/wordlist.txt -o words.txt",

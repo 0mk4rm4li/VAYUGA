@@ -1,9 +1,9 @@
-# Rogue Rotor — Player & Instructor Guide
+# VAYUGA — Player & Instructor Guide
 
 Everything you need to **run** the range and **play** it — setup, the big
 screen, the attack terminal, the ten challenges, and the capture-the-flag flow.
 
-> **No solutions here, by design.** Rogue Rotor is a challenge, not a tutorial.
+> **No solutions here, by design.** VAYUGA is a challenge, not a tutorial.
 > You work the attacks out yourself, capture the flag fragments, and only after
 > you assemble and submit the full flag does the range unlock the per-challenge
 > solution walkthrough **inside the app**. So this guide tells you how to play —

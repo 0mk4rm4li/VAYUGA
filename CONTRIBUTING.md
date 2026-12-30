@@ -1,4 +1,4 @@
-# Contributing to Rogue Rotor
+# Contributing to VAYUGA
 
 Thanks for considering a contribution! This project is a training range, not
 production security software, so the bar is "does it teach the concept

@@ -1,4 +1,4 @@
-ROGUE ROTOR UAV - onboard flight log
+VAYUGA UAV - onboard flight log
 boot: firmware 2.1.0
 camera: RTSP payload stream started on :8554/drone
 storage: anonymous FTP enabled on :2121 (footage + logs)

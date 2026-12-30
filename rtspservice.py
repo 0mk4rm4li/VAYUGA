@@ -62,7 +62,7 @@ class RtspServer:
         prof = self.sps[1:4].hex() if len(self.sps) >= 4 else "42c015"
         return ("v=0\r\n"
                 "o=- 0 0 IN IP4 127.0.0.1\r\n"
-                "s=Rogue Rotor Payload Camera\r\n"
+                "s=VAYUGA Payload Camera\r\n"
                 "t=0 0\r\n"
                 "m=video 0 RTP/AVP 96\r\n"
                 "c=IN IP4 0.0.0.0\r\n"

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Rogue Rotor :: Offensive Security Training</title>
+<title>VAYUGA :: Offensive Security Training</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 <script type="importmap">
 { "imports": { "three": "{{ url_for('static', filename='vendor/three/three.module.js') }}" } }
@@ -13,9 +13,9 @@
 
 <header class="topbar">
   <div class="brand">
-    <span class="brand-mark">&#9650;</span>
+    <img class="brand-logo" src="{{ url_for('static', filename='img/vayuga-logo.png') }}"
+         alt="VAYUGA" width="118" height="54">
     <div class="brand-text">
-      <span class="brand-title">ROGUE ROTOR</span>
       <span class="brand-sub">offensive security training &mdash; local sandbox</span>
     </div>
   </div>

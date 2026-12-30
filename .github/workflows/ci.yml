@@ -41,4 +41,4 @@ jobs:
         run: |
           python app.py &
           sleep 2
-          curl -sf http://localhost:5000/api/scenarios | python -c "import json,sys; d=json.load(sys.stdin); assert len(d) == 8; print(f'{len(d)} scenarios OK')"
+          curl -sf http://localhost:5000/api/scenarios | python -c "import json,sys; d=json.load(sys.stdin); assert len(d) == 10, f'expected 10 scenarios, got {len(d)}'; print(f'{len(d)} scenarios OK')"

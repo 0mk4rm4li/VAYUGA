@@ -212,11 +212,6 @@ it is burned into the camera video itself. To read it you have to actually watch
 or record the RTSP stream. The dashboard shows that slot blanked out (`██████`)
 for you to fill in from the footage before you can assemble the full flag:
 
-<p align="center">
-  <img src="docs/screenshots/open-lens-hidden-flag.png" alt="The Open Lens flag burned into the RTSP camera feed" width="70%">
-  <br><sub><i>A frame from the live payload camera — the flag fragment is in the picture, not on the dashboard.</i></sub>
-</p>
-
 ## Real tools, simulated target
 
 The Free World is a **real MAVLink endpoint**, so you can skip the built-in
@@ -249,9 +244,6 @@ mavproxy.py --master=tcp:HOST:5760
   is a real FTP service with anonymous login left on. Both captures are detected
   server-side and earn their flags.
 
-  ```bash
-  curl ftp://HOST:2121/flight_2024-11-03.mp4 -o footage.mp4          # anonymous FTP
-  ```
 
 What the range will **not** do is transmit: no over-the-air deauth, no GPS radio
 spoofing, nothing that touches a network or device you don't own. The tools are

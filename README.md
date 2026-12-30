@@ -217,11 +217,6 @@ for you to fill in from the footage before you can assemble the full flag:
   <br><sub><i>A frame from the live payload camera â€” the flag fragment is in the picture, not on the dashboard.</i></sub>
 </p>
 
-```bash
-ffplay rtsp://HOST:8554/drone                                      # watch, read the flag off-screen
-ffmpeg -rtsp_transport tcp -i rtsp://HOST:8554/drone -t 10 -c copy loot.mp4   # record, then open it
-```
-
 ## Real tools, simulated target
 
 The Free World is a **real MAVLink endpoint**, so you can skip the built-in
@@ -229,11 +224,7 @@ console and attack it with the actual tools, exactly as you would a real drone â
 only the target is simulated and nothing is transmitted over the air.
 
 ```bash
-mavproxy.py --master=tcp:HOST:5760      # or udp:HOST:14550, or QGroundControl
-# then, at the MAV> prompt:
-arm throttle
-mode guided
-takeoff 20
+mavproxy.py --master=tcp:HOST:5760
 ```
 
 - **MAVLink over TCP 5760 / UDP 14550.** The link never authenticates, so any
@@ -251,7 +242,6 @@ takeoff 20
   ```bash
   curl -s http://HOST:5000/range/DroneNet_7301.cap -o hs.cap
   curl -s http://HOST:5000/range/wordlist.txt -o words.txt
-  aircrack-ng -w words.txt hs.cap
   ```
 
 - **Real RTSP camera (port 8554)** and **real anonymous FTP (port 2121).** The

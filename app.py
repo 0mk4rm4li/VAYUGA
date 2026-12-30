@@ -208,7 +208,6 @@ def api_vulnerabilities():
         "hidden": progress.hidden_ids(),
         "all_solved": progress.all_solved(),
         "unlocked": progress.unlocked(),
-        "has_master": progress.master_key() is not None,
     }
     if progress.all_solved():
         # the masked flag never leaks a hidden fragment; the player fills the

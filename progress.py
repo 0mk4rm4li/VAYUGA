@@ -8,12 +8,10 @@ other way round. Everything here resets when the process (or the Docker
 container) restarts, and the fragments are generated fresh with each start, so
 the flags are new on every spin and cannot be memorised between runs.
 
-The master key is read from the environment (ROTOR_MASTER_KEY) and is never
-written to the repository. Set it privately to keep a permanent way into the
-walkthrough; leave it unset and only the earned combined flag unlocks it.
+The walkthrough unlocks only by submitting the assembled combined flag, so the
+running range never hands out its own solutions.
 """
 
-import os
 import secrets
 import threading
 
@@ -108,24 +106,15 @@ def masked_combined_flag():
             _PLACEHOLDER if sid in _hidden else _parts[sid] for sid in _order) + "}"
 
 
-def master_key():
-    key = os.environ.get("ROTOR_MASTER_KEY", "").strip()
-    return key or None
-
-
 def try_unlock(submitted):
-    """Unlock the walkthrough with the combined flag (once all are solved) or
-    the private master key. Returns (ok, via) with via 'master', 'flag' or ''."""
+    """Unlock the walkthrough by submitting the assembled combined flag (only
+    once every challenge is solved). Returns (ok, via) with via 'flag' or ''."""
     global _unlocked
     submitted = (submitted or "").strip()
     if not submitted:
         return False, ""
     sub = submitted.encode("utf-8", "ignore")   # bytes compare tolerates any input
     with _lock:
-        mk = master_key()
-        if mk and secrets.compare_digest(sub, mk.encode("utf-8", "ignore")):
-            _unlocked = True
-            return True, "master"
         if all_solved() and secrets.compare_digest(sub, combined_flag().encode("utf-8", "ignore")):
             _unlocked = True
             return True, "flag"

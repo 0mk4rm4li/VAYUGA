@@ -1,10 +1,11 @@
 """Per-challenge solution walkthroughs, served only once the walkthrough has
-been unlocked (by submitting the combined flag or the private master key).
+been unlocked by submitting the assembled combined flag.
 
-These are kept out of the normal API so a student cannot read them straight from
-the running range. The commands match the verified steps in docs/WALKTHROUGH.md;
-where a value is randomised each run (WiFi SSID, the sniffed token) the step says
-to take it from the aircraft instead of hard-coding it.
+These are kept out of the normal API, and out of the published docs, so a student
+cannot read them without solving the range and submitting the flag. The solve
+paths are exercised by tests/test_solve_paths.py; where a value is randomised each
+run (WiFi SSID, the sniffed token) the step says to take it from the aircraft
+instead of hard-coding it.
 """
 
 SOLUTIONS = {

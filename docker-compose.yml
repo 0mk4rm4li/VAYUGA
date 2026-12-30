@@ -14,10 +14,6 @@ services:
       - "60000-60020:60000-60020"  # FTP passive data ports
     environment:
       - SECRET_KEY=change-this-for-multi-user-classrooms
-      - ROTOR_LIVE=1     # set to 0 to turn the real MAVLink endpoint off
-      # Private master key that unlocks the walkthrough without finishing all 8.
-      # Put ROTOR_MASTER_KEY=... in a local .env file (git-ignored) to keep it
-      # permanent and out of the repo. Unset = only the earned flag unlocks.
-      - ROTOR_MASTER_KEY=${ROTOR_MASTER_KEY:-}
+      - ROTOR_LIVE=1     # set to 0 to turn the real MAVLink/RTSP/FTP services off
       # - ROTOR_SITL=launch  # real ArduPilot SITL backend (needs WITH_SITL=1 above)
     restart: unless-stopped

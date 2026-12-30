@@ -177,12 +177,6 @@ function renderCtf(v) {
     asm.classList.add("hidden");
   }
 
-  const ms = document.getElementById("master-status");
-  ms.textContent = v.has_master
-    ? "Master key: configured on this server \u2713"
-    : "Master key: not set \u2014 only the earned flag will unlock (set ROTOR_MASTER_KEY in .env, then rebuild).";
-  ms.className = "master-status" + (v.has_master ? " ok" : "");
-
   if (v.unlocked && !walkthroughLoaded) loadWalkthrough();
 }
 
@@ -200,14 +194,12 @@ document.getElementById("flag-form").addEventListener("submit", async (e) => {
       body: JSON.stringify({ flag }),
     })).json();
     if (r.ok) {
-      msg.textContent = r.via === "master"
-        ? "Master key accepted \u2014 walkthrough unlocked."
-        : "Flag accepted \u2014 walkthrough unlocked.";
+      msg.textContent = "Flag accepted \u2014 walkthrough unlocked.";
       msg.className = "flag-msg ok";
       input.value = "";
       loadWalkthrough();
     } else {
-      msg.textContent = "Not accepted. Solve every challenge and submit the assembled flag, or enter your master key.";
+      msg.textContent = "Not accepted. Solve every challenge and submit the assembled flag.";
       msg.className = "flag-msg err";
     }
   } catch (err) {

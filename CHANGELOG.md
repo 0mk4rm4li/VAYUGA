@@ -41,10 +41,19 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
   screen -- reveals a flag fragment and counts toward a single shared tally.
   Collect them all, assemble the flag, and submit it in the dashboard's flag
   portal to unlock the per-challenge lab solutions. Fragments and the combined
-  flag are randomised on every container start. A private master key
-  (`ROTOR_MASTER_KEY`, kept in a git-ignored `.env`, never committed) unlocks the
-  walkthrough without finishing them all. The big-screen objective-complete
+  flag are randomised on every container start. The big-screen objective-complete
   popup shows the captured fragment too.
+
+### Removed
+- **The private master-key walkthrough backdoor** (`ROTOR_MASTER_KEY`) and its
+  `.env.example`, dashboard status line and docs. The walkthrough now unlocks only
+  by submitting the assembled combined flag, so a running range never hands out
+  its own solutions.
+- **The published solution docs** (`docs/WALKTHROUGH.md`, `docs/SOLUTIONS.md`),
+  which spelled out every answer in the repo. Replaced by the spoiler-free
+  `docs/GUIDE.md`. The solutions now unlock only in-app after the flag is
+  submitted; the solve paths are still regression-tested by
+  `tests/test_solve_paths.py` (formerly `test_walkthrough.py`).
 
 ### Changed
 - **The idle chase camera no longer slowly orbits** when the aircraft is steady;
@@ -83,7 +92,8 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
   - Spatial (HRTF) audio with Doppler, synthesised in the browser.
 - Big screen (`/screen`): full-window live view of one shared target.
 - Reset button and `R` shortcut on the big screen.
-- `docs/WALKTHROUGH.md`: complete guide; its commands are run by the tests.
+- `docs/GUIDE.md`: a spoiler-free player & instructor guide (setup, big screen,
+  terminal, challenge objectives, the capture-the-flag flow, troubleshooting).
 - `rotor.py`: attack the shared target from any terminal.
 - Free World: an unscripted target where attacks combine and have physical
   consequences (falls, crashes, failsafes, GPS-driven course errors).

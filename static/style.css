@@ -540,8 +540,6 @@ body {
   font-family: var(--mono); font-size: 12.5px; color: var(--text); line-height: 1.6;
   white-space: pre-wrap; word-break: break-word; overflow-x: auto;
 }
-.master-status { font-size: 12px; color: var(--muted); margin-top: 8px; }
-.master-status.ok { color: #5cffa0; }
 
 /* ---------------- Big-screen flag-captured toast ---------------- */
 .flag-toast {

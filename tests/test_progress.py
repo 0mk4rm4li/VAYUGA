@@ -1,6 +1,5 @@
 """Tests for the shared flag/progress system and its API endpoints."""
 
-import os
 import unittest
 
 import progress
@@ -11,7 +10,6 @@ IDS = ["a", "b", "c", "d"]
 
 class ProgressModuleTest(unittest.TestCase):
     def setUp(self):
-        os.environ.pop("ROTOR_MASTER_KEY", None)
         progress.init(IDS)
 
     def test_fresh_run_is_empty_and_locked(self):
@@ -40,12 +38,6 @@ class ProgressModuleTest(unittest.TestCase):
         self.assertEqual(progress.try_unlock(progress.combined_flag()), (True, "flag"))
         self.assertTrue(progress.unlocked())
 
-    def test_master_key_unlocks_without_solving(self):
-        os.environ["ROTOR_MASTER_KEY"] = "secret-master"
-        progress.init(IDS)
-        self.assertEqual(progress.try_unlock("secret-master"), (True, "master"))
-        self.assertTrue(progress.unlocked())
-
     def test_wrong_submission_rejected(self):
         for i in IDS:
             progress.record(i)
@@ -63,7 +55,6 @@ class ProgressModuleTest(unittest.TestCase):
 
 class ProgressApiTest(unittest.TestCase):
     def setUp(self):
-        os.environ["ROTOR_MASTER_KEY"] = "api-master"
         import app
         self.scenario_ids = list(app.scenarios.SCENARIOS)
         progress.init(self.scenario_ids)
@@ -74,14 +65,16 @@ class ProgressApiTest(unittest.TestCase):
         self.assertEqual(r["count"], 0)
         self.assertEqual(r["total"], len(self.scenario_ids))
         self.assertNotIn("combined_flag", r)   # not revealed until all solved
-        self.assertTrue(r["has_master"])
 
-    def test_walkthrough_locked_then_unlocked_by_master(self):
+    def test_walkthrough_locked_then_unlocked_by_flag(self):
         self.assertFalse(self.client.get("/api/walkthrough").get_json()["unlocked"])
         bad = self.client.post("/api/submit-flag", json={"flag": "wrong"}).get_json()
         self.assertFalse(bad["ok"])
-        ok = self.client.post("/api/submit-flag", json={"flag": "api-master"}).get_json()
-        self.assertTrue(ok["ok"] and ok["via"] == "master")
+        for sid in self.scenario_ids:
+            progress.record(sid)
+        v = self.client.get("/api/vulnerabilities").get_json()
+        ok = self.client.post("/api/submit-flag", json={"flag": v["combined_flag"]}).get_json()
+        self.assertTrue(ok["ok"] and ok["via"] == "flag")
         w = self.client.get("/api/walkthrough").get_json()
         self.assertTrue(w["unlocked"])
         self.assertEqual(len(w["solutions"]), len(self.scenario_ids))

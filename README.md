@@ -120,6 +120,13 @@ its GPS, trip its failsafe, or drop it out of the sky. A few moments from the
   </tr>
 </table>
 
+<p align="center">
+  <a href="docs/rogue-rotor-3d-demo.mp4">
+    <img src="docs/rogue-rotor-3d-demo.gif" alt="Rogue Rotor 3D demo — link up, arm, GPS spoof, Wi-Fi takeover and crash in real time" width="100%">
+  </a>
+  <br><sub><i>The whole chain in real time — link up, arm, spoof the GPS, deauth the operator onto a rogue controller, and drop it in a crash-and-burn on the pad. ▶ <a href="docs/rogue-rotor-3d-demo.mp4">Watch with sound</a>.</i></sub>
+</p>
+
 ## Feature highlights
 
 | | |
